@@ -1,0 +1,134 @@
+:root {
+	color-scheme: light;
+	--paper: #f2eee5;
+	--surface: #fbf9f4;
+	--ink: #292b28;
+	--muted: #77796f;
+	--line: #ded9ce;
+	--green: #52644d;
+	--green-dark: #394b3a;
+	--rust: #a45f43;
+	--mono: "DM Mono", monospace;
+	--sans: "DM Sans", sans-serif;
+	--serif: "Playfair Display", Georgia, serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+	min-width: 320px;
+	min-height: 100vh;
+	margin: 0;
+	color: var(--ink);
+	background-color: var(--paper);
+	background-image: radial-gradient(#8a806b 0.55px, transparent 0.55px);
+	background-size: 8px 8px;
+	font-family: var(--sans);
+}
+
+button { font: inherit; }
+
+.game-shell {
+	width: min(100% - 40px, 1020px);
+	margin: 0 auto;
+	padding: 27px 0 24px;
+}
+
+.topbar, .wordmark, .day-counter, .section-heading, .trade-cell, .statusbar {
+	display: flex;
+	align-items: center;
+}
+
+.topbar { justify-content: space-between; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.wordmark { gap: 10px; color: var(--ink); font: 500 11px var(--mono); letter-spacing: 0.08em; text-decoration: none; }
+.brand-mark { display: grid; width: 27px; height: 27px; place-items: center; border: 1px solid var(--green); color: var(--green); font: 700 16px var(--serif); }
+.day-counter { gap: 9px; color: var(--muted); font: 11px var(--mono); }
+.status-dot { width: 7px; height: 7px; border-radius: 50%; background: #71865c; box-shadow: 0 0 0 3px #71865c22; }
+
+.intro { display: flex; align-items: end; justify-content: space-between; gap: 20px; padding: 42px 0 38px; }
+.eyebrow, .wallet-label, .wallet-unit, .table-head, .artifact-copy small, .status-hint {
+	color: var(--muted);
+	font: 10px var(--mono);
+	letter-spacing: 0.08em;
+}
+.eyebrow { margin: 0 0 13px; }
+h1 { margin: 0; font: 600 clamp(38px, 6vw, 58px)/1.02 var(--serif); letter-spacing: 0; }
+.wallet { min-width: 155px; padding: 15px 18px 13px; border-left: 2px solid var(--rust); background: #fbf9f4b8; }
+.wallet-label, .wallet-unit { display: block; }
+.wallet strong { display: block; margin: 5px 0 1px; color: var(--green-dark); font: 600 30px var(--serif); }
+.wallet strong span:first-child { color: var(--rust); font-size: 21px; }
+.wallet-unit { font-size: 9px; }
+
+.market-section { padding-top: 21px; border-top: 1px solid var(--line); }
+.section-heading { justify-content: space-between; margin-bottom: 19px; }
+.section-heading .eyebrow { margin-bottom: 4px; }
+h2 { margin: 0; font: 600 25px var(--serif); }
+.advance-button { display: inline-flex; min-height: 38px; align-items: center; gap: 9px; padding: 0 13px; border: 1px solid var(--green); color: var(--green-dark); background: transparent; cursor: pointer; font-size: 12px; font-weight: 600; transition: background 150ms ease, color 150ms ease; }
+.advance-button span { font-size: 17px; }
+.advance-button:hover { color: white; background: var(--green-dark); }
+.advance-button:focus-visible, .trade-button:focus-visible { outline: 3px solid #b16c4d88; outline-offset: 2px; }
+
+.market-table { border-top: 1px solid var(--line); }
+.table-head, .market-row { display: grid; grid-template-columns: minmax(230px, 1.8fr) minmax(110px, 0.7fr) minmax(105px, 0.65fr) minmax(145px, 0.8fr); align-items: center; column-gap: 12px; }
+.table-head { min-height: 37px; padding: 0 14px; border-bottom: 1px solid var(--line); font-size: 9px; }
+.action-heading { text-align: right; }
+.market-row { min-height: 70px; padding: 8px 14px; border-bottom: 1px solid var(--line); background: #fbf9f46e; transition: background 130ms ease; }
+.market-row:hover { background: #fbf9f4; }
+.artifact-cell { display: flex; min-width: 0; align-items: center; gap: 12px; }
+.artifact-icon { display: grid; width: 41px; height: 41px; flex: 0 0 41px; place-items: center; border: 1px solid currentColor; font: 23px var(--serif); }
+.artifact-icon.gold { color: #94733d; background: #e8dfc7; }
+.artifact-icon.blue { color: #5d7884; background: #dce5e4; }
+.artifact-icon.green { color: #5a725b; background: #dfe5d8; }
+.artifact-icon.ink { color: #66675f; background: #e2e0d9; }
+.artifact-icon.rose { color: #a46455; background: #eddfd7; }
+.artifact-copy { display: grid; gap: 4px; min-width: 0; }
+.artifact-copy strong { overflow: hidden; font-size: 13px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.artifact-copy small { font-size: 8px; }
+.price-cell { font: 500 15px var(--mono); }
+.price-cell span { color: var(--rust); font-size: 12px; }
+.stock-cell { font: 500 13px var(--mono); }
+.stock-cell span { color: var(--muted); font: 10px var(--sans); }
+.trade-cell { justify-content: flex-end; gap: 6px; }
+.trade-button { min-width: 53px; min-height: 31px; border: 1px solid var(--green); background: transparent; color: var(--green-dark); cursor: pointer; font-size: 11px; font-weight: 600; transition: opacity 120ms ease, background 120ms ease; }
+.buy-button { color: white; background: var(--green); }
+.buy-button:hover:not(:disabled) { background: var(--green-dark); }
+.sell-button { border-color: #b7a99a; color: #735644; }
+.sell-button:hover:not(:disabled) { background: #eee7dc; }
+.trade-button:disabled { cursor: not-allowed; opacity: 0.4; }
+.market-note { margin: 13px 0 27px; color: var(--muted); font-size: 11px; }
+.market-note span { margin-right: 5px; color: var(--rust); }
+
+.statusbar { min-height: 48px; gap: 11px; padding: 0 14px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: #e9e4d9b8; }
+.status-icon { color: var(--rust); font-size: 14px; }
+.statusbar p { flex: 1; margin: 0; font-size: 11px; }
+.status-hint { font-size: 8px; }
+
+@media (max-width: 650px) {
+	.game-shell { width: min(100% - 28px, 520px); padding-top: 17px; }
+	.intro { align-items: start; padding: 34px 0 29px; }
+	h1 { font-size: 43px; }
+	.wallet { min-width: 116px; padding: 11px 12px; }
+	.wallet strong { font-size: 25px; }
+	.table-head, .market-row { grid-template-columns: minmax(0, 1fr) 70px 95px; column-gap: 8px; }
+	.table-head [role="columnheader"]:nth-child(3), .market-row .stock-cell { display: none; }
+	.table-head [role="columnheader"]:nth-child(2) { grid-column: 2; }
+	.table-head .action-heading { grid-column: 3; }
+	.market-row { min-height: 76px; padding: 8px 5px; }
+	.artifact-cell { gap: 8px; }
+	.artifact-icon { width: 35px; height: 35px; flex-basis: 35px; font-size: 20px; }
+	.artifact-copy strong { font-size: 11px; }
+	.artifact-copy small { font-size: 7px; }
+	.price-cell { font-size: 12px; }
+	.trade-cell { gap: 4px; }
+	.trade-button { min-width: 42px; min-height: 30px; font-size: 10px; }
+	.status-hint { display: none; }
+}
+
+@media (max-width: 380px) {
+	.game-shell { width: calc(100% - 20px); }
+	.intro { gap: 8px; }
+	h1 { font-size: 37px; }
+	.wallet { min-width: 103px; }
+	.wallet-label { font-size: 8px; }
+	.table-head, .market-row { grid-template-columns: minmax(0, 1fr) 57px 88px; column-gap: 5px; }
+}

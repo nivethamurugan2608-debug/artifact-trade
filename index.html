@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#f2eee5">
+	<title>Relic Exchange</title>
+	<link rel="preconnect" href="https://fonts.googleapis.com">
+	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+	<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+	<link rel="stylesheet" href="style.css">
+	<script src="game.js" defer></script>
+</head>
+<body>
+	<main class="game-shell" aria-labelledby="page-title">
+		<header class="topbar">
+			<a class="wordmark" href="#market" aria-label="Relic Exchange home">
+				<span class="brand-mark" aria-hidden="true">R</span>
+				<span>RELIC EXCHANGE</span>
+			</a>
+			<div class="day-counter"><span class="status-dot" aria-hidden="true"></span><span id="day-label">DAY 01</span></div>
+		</header>
+
+		<section class="intro" aria-label="Market overview">
+			<div>
+				<p class="eyebrow">THE OLD QUARTER · MORNING MARKET</p>
+				<h1 id="page-title">A good eye<br>makes a fortune.</h1>
+			</div>
+			<div class="wallet" aria-label="Available coins">
+				<span class="wallet-label">YOUR PURSE</span>
+				<strong><span aria-hidden="true">◈</span> <span id="cash-value">120</span></strong>
+				<span class="wallet-unit">COINS</span>
+			</div>
+		</section>
+
+		<section class="market-section" id="market" aria-labelledby="market-title">
+			<div class="section-heading">
+				<div>
+					<p class="eyebrow">TODAY'S FINDS</p>
+					<h2 id="market-title">Market stalls</h2>
+				</div>
+				<button class="advance-button" id="next-day" type="button">
+					<span aria-hidden="true">↻</span> Next day
+				</button>
+			</div>
+
+			<div class="market-table" role="table" aria-label="Available artifacts">
+				<div class="table-head" role="row">
+					<span role="columnheader">ARTIFACT</span>
+					<span role="columnheader">MARKET PRICE</span>
+					<span role="columnheader">IN YOUR PACK</span>
+					<span role="columnheader" class="action-heading">TRADE</span>
+				</div>
+				<div id="market-list" class="market-list"></div>
+			</div>
+			<p class="market-note"><span aria-hidden="true">✳</span> Prices shift each morning. Buy low, sell when the time is right.</p>
+		</section>
+
+		<footer class="statusbar" aria-live="polite" aria-atomic="true">
+			<span class="status-icon" aria-hidden="true">✦</span>
+			<p id="status-message">The stalls are open. Make your first trade.</p>
+			<span class="status-hint">A LITTLE LUCK HELPS</span>
+		</footer>
+	</main>
+</body>
+</html>
