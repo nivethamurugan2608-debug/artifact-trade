@@ -12,6 +12,8 @@ const state = {
 	cash: 120,
 	regionIndex: 0,
 	recipeComplete: false,
+	gameComplete: false,
+	exited: false,
 	tutorial: { step: 0, moved: false, collisionTried: false, collectedIds: new Set(), satchelChecked: false, complete: false },
 	artifacts: window.GAME_ARTIFACTS.map((artifact) => ({ ...artifact, stock: 0 })),
 };
@@ -38,6 +40,10 @@ const tutorialPanel = document.querySelector("#tutorial-panel");
 const tutorialStepLabel = document.querySelector("#tutorial-step-label");
 const tutorialTitle = document.querySelector("#tutorial-title");
 const tutorialInstruction = document.querySelector("#tutorial-instruction");
+const completionPanel = document.querySelector("#completion-panel");
+const completionTitle = document.querySelector("#completion-title");
+const completionMessage = document.querySelector("#completion-message");
+const nextDayButton = document.querySelector("#next-day");
 const sceneCanvas = document.querySelector("#game-scene");
 const sceneContext = sceneCanvas.getContext("2d");
 const touchControls = document.querySelector(".touch-controls");
@@ -86,7 +92,8 @@ function hasRecipeIngredients() {
 function canTradeRecipe() {
 	const tutorialAllowsTrade = sceneLevel.id !== "old-quarter"
 		|| state.tutorial.step >= TUTORIAL_STEPS.length - 1;
-	return !state.recipeComplete
+	return !state.gameComplete
+		&& !state.recipeComplete
 		&& tutorialAllowsTrade
 		&& nearbyTrader?.id === sceneLevel.recipe.traderId
 		&& hasRecipeIngredients();
@@ -113,6 +120,16 @@ function renderRecipeUI() {
 	}).join("");
 	tradeRecipeButton.disabled = !canTradeRecipe();
 	tradeRecipeButton.textContent = state.recipeComplete ? "Recipe traded" : `Trade · +${recipe.reward} coins`;
+	completionPanel.hidden = !state.gameComplete;
+	if (state.gameComplete) {
+		completionTitle.textContent = "The journey is complete";
+		completionMessage.textContent = "The Night Broker accepted the final exchange. Step through the glowing east gate to leave the observatory.";
+	}
+	nextDayButton.disabled = state.gameComplete;
+	satchelToggle.disabled = state.gameComplete;
+	marketList.querySelectorAll("button[data-action]").forEach((button) => {
+		button.disabled = state.gameComplete || button.disabled;
+	});
 	advanceRegionButton.hidden = !state.recipeComplete || state.regionIndex >= window.GAME_LEVELS.length - 1;
 	if (!advanceRegionButton.hidden) advanceRegionButton.textContent = `Travel to ${window.GAME_LEVELS[state.regionIndex + 1].name}`;
 }
@@ -186,6 +203,7 @@ function renderMarketUI() {
 	regionCaption.textContent = sceneLevel.caption;
 	regionLabel.textContent = `REGION ${state.regionIndex + 1} / ${window.GAME_LEVELS.length}`;
 	sceneTitle.textContent = sceneLevel.name;
+	document.body.classList.toggle("game-complete", state.gameComplete);
 
 	marketList.innerHTML = getCurrentMarketArtifacts().map((artifact) => `
 		<article class="market-row" role="row" aria-label="${artifact.name}, ${artifact.price} coins">
@@ -207,6 +225,7 @@ function renderMarketUI() {
 }
 
 function trade(action, artifactId) {
+	if (state.gameComplete) return;
 	const artifact = state.artifacts.find((item) => item.id === artifactId);
 	if (!artifact) return;
 
@@ -233,6 +252,7 @@ advanceRegionButton.addEventListener("click", advanceRegion);
 satchelToggle.addEventListener("click", toggleSatchel);
 
 document.querySelector("#next-day").addEventListener("click", () => {
+	if (state.gameComplete) return;
 	state.day += 1;
 	getCurrentMarketArtifacts().forEach((artifact) => {
 		const change = Math.round((Math.random() * 0.3 - 0.12) * artifact.price);
@@ -336,6 +356,7 @@ function getNearestTraderInRange() {
 }
 
 function interactWithTrader() {
+	if (state.gameComplete) return;
 	const trader = getNearestTraderInRange();
 	if (!trader) {
 		statusMessage.textContent = "Move closer to the regional trader to trade the recipe.";
@@ -349,6 +370,12 @@ function interactWithTrader() {
 }
 
 function updateNearbyTrader() {
+	if (state.gameComplete) {
+		nearbyTrader = null;
+		touchTalkButton.disabled = true;
+		traderPrompt.hidden = true;
+		return;
+	}
 	const trader = getNearestTraderInRange();
 	if (trader?.id === nearbyTrader?.id) return;
 	nearbyTrader = trader;
@@ -381,7 +408,7 @@ function collectNearbyArtifacts() {
 }
 
 function completeRecipe() {
-	if (state.recipeComplete) return;
+	if (state.gameComplete || state.recipeComplete) return;
 	if (sceneLevel.id === "old-quarter" && state.tutorial.step < TUTORIAL_STEPS.length - 1) {
 		statusMessage.textContent = "Finish the movement, collision, pickup, and satchel steps before making the route trade.";
 		return;
@@ -402,6 +429,12 @@ function completeRecipe() {
 	}
 	state.cash += sceneLevel.recipe.reward;
 	state.recipeComplete = true;
+	if (state.regionIndex === window.GAME_LEVELS.length - 1) {
+		state.gameComplete = true;
+		nearbyTrader = null;
+		traderPrompt.hidden = true;
+		touchTalkButton.disabled = true;
+	}
 	if (sceneLevel.id === "old-quarter") {
 		state.tutorial.complete = true;
 		state.tutorial.step = TUTORIAL_STEPS.length;
@@ -422,6 +455,7 @@ function loadRegion(index, message) {
 	if (!definition) return;
 	state.regionIndex = index;
 	state.recipeComplete = false;
+	state.exited = false;
 	sceneLevel = {
 		...definition,
 		palette: { ...definition.palette },
@@ -492,6 +526,11 @@ function updateScene(deltaTime) {
 	}
 	collectNearbyArtifacts();
 	updateNearbyTrader();
+	if (state.gameComplete && !state.exited && sceneLevel.exit
+		&& Math.hypot(player.x - sceneLevel.exit.x, player.y - sceneLevel.exit.y) <= player.radius + 22) {
+		state.exited = true;
+		statusMessage.textContent = "You step through the east gate. The Nightglass journey is complete.";
+	}
 }
 
 // Scene drawing
@@ -503,6 +542,26 @@ function drawSceneBackground(context) {
 	context.fillRect(0, 0, sceneLevel.width, 82);
 	context.fillStyle = palette.wallShade;
 	context.fillRect(0, 75, sceneLevel.width, 12);
+	if (sceneLevel.nightSky) {
+		context.fillStyle = "#d8dfd8";
+		for (const [starX, starY] of sceneLevel.nightSky.stars) {
+			const twinkle = 0.55 + (Math.sin(sceneClock * 2 + starX) + 1) * 0.2;
+			context.globalAlpha = twinkle;
+			context.beginPath();
+			context.arc(starX, starY, 1.5, 0, Math.PI * 2);
+			context.fill();
+		}
+		context.globalAlpha = 1;
+		const [moonX, moonY, moonRadius] = sceneLevel.nightSky.moon;
+		context.fillStyle = "#efcf84";
+		context.beginPath();
+		context.arc(moonX, moonY, moonRadius, 0, Math.PI * 2);
+		context.fill();
+		context.fillStyle = palette.wall;
+		context.beginPath();
+		context.arc(moonX + 9, moonY - 5, moonRadius - 2, 0, Math.PI * 2);
+		context.fill();
+	}
 
 	context.fillStyle = palette.floor;
 	context.fillRect(28, 87, 904, 425);
@@ -759,8 +818,72 @@ function drawSolidScenery(context) {
 			context.fillStyle = "#5c5544";
 			context.fillRect(prop.x + 8, prop.y + 14, 6, prop.height);
 			context.fillRect(prop.x + prop.width - 14, prop.y + 14, 6, prop.height);
+		} else if (prop.type === "star-chart-stand") {
+			context.fillStyle = "#594e43";
+			context.fillRect(prop.x + 8, prop.y + 7, prop.width - 16, prop.height - 7);
+			context.fillStyle = "#d9cfad";
+			context.fillRect(prop.x, prop.y, prop.width, 8);
+			context.strokeStyle = "#8d8164";
+			context.lineWidth = 2;
+			context.beginPath();
+			context.moveTo(prop.x + 14, prop.y + 4);
+			context.lineTo(prop.x + prop.width - 12, prop.y + 4);
+			context.stroke();
+		} else if (prop.type === "telescope") {
+			context.save();
+			context.translate(prop.x + prop.width / 2, prop.y + prop.height / 2);
+			context.rotate(-0.45);
+			context.fillStyle = "#b59a60";
+			context.fillRect(-prop.width / 2, -6, prop.width, 12);
+			context.fillStyle = "#d8dfd8";
+			context.fillRect(-prop.width / 2, -5, 8, 10);
+			context.restore();
+			context.strokeStyle = "#544e48";
+			context.lineWidth = 3;
+			context.beginPath();
+			context.moveTo(prop.x + prop.width / 2, prop.y + 14);
+			context.lineTo(prop.x + prop.width / 2 - 12, prop.y + prop.height);
+			context.moveTo(prop.x + prop.width / 2, prop.y + 14);
+			context.lineTo(prop.x + prop.width / 2 + 12, prop.y + prop.height);
+			context.stroke();
+		} else if (prop.type === "moonstone") {
+			context.fillStyle = "#616d78";
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + prop.height / 2, prop.width / 2, prop.height / 2, 0, Math.PI, Math.PI * 2);
+			context.lineTo(prop.x + prop.width, prop.y + prop.height);
+			context.lineTo(prop.x, prop.y + prop.height);
+			context.closePath();
+			context.fill();
+			context.strokeStyle = "#c2af7b";
+			context.lineWidth = 2;
+			context.strokeRect(prop.x + 12, prop.y + 12, prop.width - 24, 10);
 		}
 	}
+}
+
+function drawFinalExit(context) {
+	if (!sceneLevel.exit) return;
+	const { x, y, label } = sceneLevel.exit;
+	const open = state.gameComplete;
+	context.save();
+	context.shadowBlur = open ? 28 : 0;
+	context.shadowColor = "#f3d48b";
+	context.strokeStyle = open ? "#f1d387" : "#8e9ba0";
+	context.lineWidth = 8;
+	context.beginPath();
+	context.moveTo(x - 24, y + 34);
+	context.lineTo(x - 24, y - 18);
+	context.quadraticCurveTo(x, y - 55, x + 24, y - 18);
+	context.lineTo(x + 24, y + 34);
+	context.stroke();
+	context.fillStyle = open ? "#f1d38736" : "#172b3a99";
+	context.fillRect(x - 19, y - 12, 38, 45);
+	context.restore();
+	context.fillStyle = open ? "#fff0c1" : "#d4d8d0";
+	context.font = "500 10px 'DM Mono', monospace";
+	context.textAlign = "center";
+	context.fillText(open ? label : "EXIT LOCKED", x, y + 50);
+	context.textAlign = "left";
 }
 
 function drawStalls(context) {
@@ -944,6 +1067,7 @@ function drawScene() {
 	drawMarketDetails(sceneContext);
 	drawStalls(sceneContext);
 	drawSolidScenery(sceneContext);
+	drawFinalExit(sceneContext);
 	drawTraders(sceneContext);
 	drawPickups(sceneContext);
 	drawPlayer(sceneContext);

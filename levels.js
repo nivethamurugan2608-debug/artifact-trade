@@ -20,6 +20,10 @@ window.GAME_ARTIFACTS = [
 	{ id: "starling-bell", name: "Starling Bell", kind: "CHARM · MOORLAND", icon: "◉", price: 53, tint: "gold", color: "#92713e" },
 	{ id: "moor-glass", name: "Moor Glass", kind: "RELIC · FOG-FIRED", icon: "◇", price: 61, tint: "green", color: "#668879" },
 	{ id: "reed-crown", name: "Reed Crown", kind: "CHARM · HAND-WOVEN", icon: "♧", price: 39, tint: "rose", color: "#9c6657" },
+	{ id: "nightglass-orb", name: "Nightglass Orb", kind: "RELIC · MOONLIT", icon: "●", price: 74, tint: "blue", color: "#668da0" },
+	{ id: "eclipse-thread", name: "Eclipse Thread", kind: "CHARM · SILVER-WOVEN", icon: "⌁", price: 57, tint: "rose", color: "#9b6571" },
+	{ id: "star-metal-key", name: "Star-Metal Key", kind: "TOOL · CELESTIAL", icon: "⚿", price: 82, tint: "gold", color: "#b59a60" },
+	{ id: "owl-token", name: "Owl Token", kind: "TOKEN · NIGHT WATCH", icon: "◈", price: 46, tint: "green", color: "#718b75" },
 ];
 
 window.GAME_LEVELS = [
@@ -228,5 +232,42 @@ window.GAME_LEVELS = [
 		recipe: { name: "The Moor Warden's Welcome", traderId: "moor-warden", requirements: [{ artifactId: "starling-bell", quantity: 1 }, { artifactId: "moor-glass", quantity: 1 }], reward: 165 },
 		transitionText: "The Moor Warden rings the Starling Bell. Your journey across six regions is complete.",
 		arrivalText: "Starling Moor is quiet and open. Follow the bell path to find the Moor Warden.",
+	},
+	{
+		id: "nightglass-observatory",
+		name: "Nightglass Observatory",
+		caption: "NIGHTGLASS · LAST LANTERN",
+		marketTitle: "Nightglass stalls",
+		width: 960,
+		height: 540,
+		walkable: { x: 28, y: 80, width: 904, height: 432 },
+		spawn: { x: 480, y: 416 },
+		palette: { wall: "#273e50", wallShade: "#192d3c", floor: "#70858d", path: "#a0b1aa", grid: "#536c79", trim: "#d8cb9f", border: "#243b4c", sign: "#e9d8a5", lamp: "#efcf84", stone: "#526672", stripe: "#e9e3ce" },
+		stalls: [
+			{ x: 102, y: 178, width: 184, height: 142, name: "THE NIGHT WATCH", color: "#3b586b", canopy: "#9aa9a5" },
+			{ x: 388, y: 144, width: 184, height: 176, name: "LUNAR GLASSWORKS", color: "#334e63", canopy: "#c2b98e" },
+			{ x: 674, y: 178, width: 184, height: 142, name: "STAR-METAL & CO.", color: "#3f5961", canopy: "#a7b0a0" },
+		],
+		solidScenery: [
+			{ type: "star-chart-stand", x: 66, y: 444, width: 66, height: 44 },
+			{ type: "telescope", x: 724, y: 464, width: 76, height: 30 },
+			{ type: "moonstone", x: 442, y: 468, width: 76, height: 30 },
+		],
+		traders: [{ id: "night-broker", x: 710, y: 352, name: "the Night Broker", color: "#495e71", range: 72 }],
+		artifactIds: ["nightglass-orb", "eclipse-thread", "star-metal-key", "owl-token"],
+		pickups: [
+			{ artifactId: "nightglass-orb", x: 160, y: 400 },
+			{ artifactId: "eclipse-thread", x: 380, y: 430 },
+			{ artifactId: "eclipse-thread", x: 600, y: 420 },
+			{ artifactId: "star-metal-key", x: 790, y: 395 },
+			{ artifactId: "owl-token", x: 250, y: 460 },
+		],
+		lamps: [90, 300, 526, 764, 892],
+		decorations: [[72, 366], [280, 454], [610, 366], [840, 456], [718, 418]],
+		nightSky: { moon: [760, 44, 21], stars: [[420, 42], [494, 25], [584, 48], [660, 30], [746, 50], [790, 26]] },
+		exit: { x: 880, y: 400, label: "EAST EXIT" },
+		recipe: { name: "The Last Lantern", traderId: "night-broker", requirements: [{ artifactId: "star-metal-key", quantity: 1 }, { artifactId: "eclipse-thread", quantity: 2 }], reward: 220 },
+		transitionText: "The Night Broker accepts the Star-Metal Key and two Eclipse Threads. The east exit is glowing open. Your journey is complete.",
+		arrivalText: "Nightglass Observatory opens only after dusk. Find the Night Broker beneath the lunar glass stalls.",
 	},
 ];
