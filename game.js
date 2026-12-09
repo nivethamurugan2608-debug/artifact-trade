@@ -1,53 +1,26 @@
-// Level data
-const sceneLevel = {
-	width: 960,
-	height: 540,
-	walkable: { x: 28, y: 80, width: 904, height: 432 },
-	stalls: [
-		{ x: 102, y: 178, width: 184, height: 142, name: "THE CURIOSITY CART", color: "#a45f43", canopy: "#c98b62" },
-		{ x: 388, y: 144, width: 184, height: 176, name: "OLD MAPS & CHARTS", color: "#52644d", canopy: "#829071" },
-		{ x: 674, y: 178, width: 184, height: 142, name: "THE GLASS HOUSE", color: "#547986", canopy: "#8eabb0" },
-	],
-	solidScenery: [
-		{ type: "crate", x: 52, y: 444, width: 42, height: 38 },
-		{ type: "planter", x: 866, y: 438, width: 48, height: 44 },
-		{ type: "bench", x: 438, y: 472, width: 84, height: 22 },
-	],
-	traders: [
-		{ id: "curio-keeper", x: 194, y: 344, name: "the Curio Keeper", color: "#8b5744", range: 68 },
-		{ id: "map-seller", x: 480, y: 344, name: "the Map Seller", color: "#52644d", range: 68 },
-		{ id: "glassblower", x: 766, y: 344, name: "the Glassblower", color: "#547986", range: 68 },
-	],
-	pickups: [
-		{ artifactId: "sun-coin", x: 126, y: 386, radius: 11, collected: false },
-		{ artifactId: "glassbird", x: 326, y: 420, radius: 11, collected: false },
-		{ artifactId: "brass-compass", x: 626, y: 420, radius: 11, collected: false },
-		{ artifactId: "inkstone", x: 830, y: 382, radius: 11, collected: false },
-		{ artifactId: "moon-vial", x: 530, y: 416, radius: 11, collected: false },
-	],
-	lamps: [118, 350, 610, 842],
-};
-sceneLevel.obstacles = [...sceneLevel.stalls, ...sceneLevel.solidScenery];
-
 // Market state
-const artifacts = [
-	{ id: "sun-coin", name: "Sun-Cast Coin", kind: "CURRENCY · ANCIENT", icon: "◉", price: 18, stock: 0, tint: "gold" },
-	{ id: "glassbird", name: "Glassbird", kind: "FIGURINE · FRAGILE", icon: "♢", price: 34, stock: 0, tint: "blue" },
-	{ id: "brass-compass", name: "Brass Compass", kind: "INSTRUMENT · NORTH", icon: "⊕", price: 27, stock: 0, tint: "green" },
-	{ id: "inkstone", name: "River Inkstone", kind: "TOOL · HAND-CUT", icon: "▰", price: 22, stock: 0, tint: "ink" },
-	{ id: "moon-vial", name: "Moonwater Vial", kind: "RELIC · SEALED", icon: "♜", price: 41, stock: 0, tint: "rose" },
-];
-
 const state = {
 	day: 1,
 	cash: 120,
-	artifacts,
+	regionIndex: 0,
+	recipeComplete: false,
+	artifacts: window.GAME_ARTIFACTS.map((artifact) => ({ ...artifact, stock: 0 })),
 };
 
+let sceneLevel = null;
 const marketList = document.querySelector("#market-list");
 const cashValue = document.querySelector("#cash-value");
 const dayLabel = document.querySelector("#day-label");
 const statusMessage = document.querySelector("#status-message");
+const marketTitle = document.querySelector("#market-title");
+const regionCaption = document.querySelector("#region-caption");
+const regionLabel = document.querySelector("#region-label");
+const sceneTitle = document.querySelector("#scene-title");
+const recipeName = document.querySelector("#recipe-name");
+const recipeTarget = document.querySelector("#recipe-target");
+const recipeIngredients = document.querySelector("#recipe-ingredients");
+const tradeRecipeButton = document.querySelector("#trade-recipe");
+const advanceRegionButton = document.querySelector("#advance-region");
 const sceneCanvas = document.querySelector("#game-scene");
 const sceneContext = sceneCanvas.getContext("2d");
 const touchControls = document.querySelector(".touch-controls");
@@ -58,7 +31,7 @@ const sceneInput = {
 	target: null,
 };
 const player = {
-	x: sceneLevel.width / 2,
+	x: 480,
 	y: 416,
 	radius: 14,
 	speed: 210,
@@ -71,11 +44,57 @@ let frameTime = 0;
 let sceneClock = 0;
 
 // Market UI
+function getArtifact(artifactId) {
+	return state.artifacts.find((artifact) => artifact.id === artifactId);
+}
+
+function getCurrentMarketArtifacts() {
+	return sceneLevel.artifactIds.map(getArtifact).filter(Boolean);
+}
+
+function hasRecipeIngredients() {
+	return sceneLevel.recipe.requirements.every((requirement) => {
+		const artifact = getArtifact(requirement.artifactId);
+		return artifact && artifact.stock >= requirement.quantity;
+	});
+}
+
+function canTradeRecipe() {
+	return !state.recipeComplete
+		&& nearbyTrader?.id === sceneLevel.recipe.traderId
+		&& hasRecipeIngredients();
+}
+
+function renderRecipeUI() {
+	const recipe = sceneLevel.recipe;
+	const trader = sceneLevel.traders.find((item) => item.id === recipe.traderId);
+	recipeName.textContent = recipe.name;
+	recipeTarget.textContent = state.recipeComplete
+		? sceneLevel.transitionText
+		: nearbyTrader?.id === recipe.traderId
+			? `In range of ${trader.name}. Ingredients are ready when each count is met.`
+			: `Talk to ${trader.name} inside the marked ${trader.range}-unit range.`;
+	recipeIngredients.innerHTML = recipe.requirements.map((requirement) => {
+		const artifact = getArtifact(requirement.artifactId);
+		const ready = state.recipeComplete || artifact.stock >= requirement.quantity;
+		const progress = state.recipeComplete ? "TRADED" : `${artifact.stock} / ${requirement.quantity}`;
+		return `<li class="${ready ? "ingredient-ready" : ""}"><span>${requirement.quantity} × ${artifact.name}</span><strong>${progress}</strong></li>`;
+	}).join("");
+	tradeRecipeButton.disabled = !canTradeRecipe();
+	tradeRecipeButton.textContent = state.recipeComplete ? "Recipe traded" : `Trade · +${recipe.reward} coins`;
+	advanceRegionButton.hidden = !state.recipeComplete || state.regionIndex >= window.GAME_LEVELS.length - 1;
+	if (!advanceRegionButton.hidden) advanceRegionButton.textContent = `Travel to ${window.GAME_LEVELS[state.regionIndex + 1].name}`;
+}
+
 function renderMarketUI() {
 	cashValue.textContent = state.cash;
 	dayLabel.textContent = `DAY ${String(state.day).padStart(2, "0")}`;
+	marketTitle.textContent = sceneLevel.marketTitle;
+	regionCaption.textContent = sceneLevel.caption;
+	regionLabel.textContent = `REGION ${state.regionIndex + 1} / ${window.GAME_LEVELS.length}`;
+	sceneTitle.textContent = sceneLevel.name;
 
-	marketList.innerHTML = state.artifacts.map((artifact) => `
+	marketList.innerHTML = getCurrentMarketArtifacts().map((artifact) => `
 		<article class="market-row" role="row" aria-label="${artifact.name}, ${artifact.price} coins">
 			<div class="artifact-cell" role="cell">
 				<span class="artifact-icon ${artifact.tint}" aria-hidden="true">${artifact.icon}</span>
@@ -89,6 +108,7 @@ function renderMarketUI() {
 			</div>
 		</article>
 	`).join("");
+	renderRecipeUI();
 }
 
 function trade(action, artifactId) {
@@ -113,9 +133,12 @@ marketList.addEventListener("click", (event) => {
 	if (button && !button.disabled) trade(button.dataset.action, button.dataset.id);
 });
 
+tradeRecipeButton.addEventListener("click", completeRecipe);
+advanceRegionButton.addEventListener("click", advanceRegion);
+
 document.querySelector("#next-day").addEventListener("click", () => {
 	state.day += 1;
-	state.artifacts.forEach((artifact) => {
+	getCurrentMarketArtifacts().forEach((artifact) => {
 		const change = Math.round((Math.random() * 0.3 - 0.12) * artifact.price);
 		artifact.price = Math.max(5, artifact.price + change);
 	});
@@ -218,9 +241,15 @@ function getNearestTraderInRange() {
 
 function interactWithTrader() {
 	const trader = getNearestTraderInRange();
-	statusMessage.textContent = trader
-		? `You are talking with ${trader.name}. Trade with the stalls below.`
-		: "Move closer to a trader to talk. Their interaction range is marked when you are near.";
+	if (!trader) {
+		statusMessage.textContent = "Move closer to the regional trader to trade the recipe.";
+		return;
+	}
+	if (state.recipeComplete) {
+		statusMessage.textContent = `${trader.name} has finished the regional trade. Follow the transition prompt.`;
+		return;
+	}
+	completeRecipe();
 }
 
 function updateNearbyTrader() {
@@ -230,9 +259,11 @@ function updateNearbyTrader() {
 	touchTalkButton.disabled = !trader;
 	traderPrompt.hidden = !trader;
 	if (trader) traderPrompt.textContent = `IN RANGE · Press E or Talk to ${trader.name}`;
+	renderRecipeUI();
 }
 
 function collectNearbyArtifacts() {
+	let collectedAny = false;
 	for (const pickup of sceneLevel.pickups) {
 		if (pickup.collected) continue;
 		const distance = Math.hypot(player.x - pickup.x, player.y - pickup.y);
@@ -241,9 +272,67 @@ function collectNearbyArtifacts() {
 		if (!artifact) continue;
 		pickup.collected = true;
 		artifact.stock += 1;
+		collectedAny = true;
 		statusMessage.textContent = `Found a ${artifact.name.toLowerCase()}. It is now in your pack.`;
-		renderMarketUI();
 	}
+	if (collectedAny) renderMarketUI();
+}
+
+function completeRecipe() {
+	if (state.recipeComplete) return;
+	if (getNearestTraderInRange()?.id !== sceneLevel.recipe.traderId) {
+		statusMessage.textContent = `Move into ${sceneLevel.traders[0].name}'s marked range to make this trade.`;
+		return;
+	}
+	if (!hasRecipeIngredients()) {
+		const missing = sceneLevel.recipe.requirements
+			.filter((requirement) => getArtifact(requirement.artifactId).stock < requirement.quantity)
+			.map((requirement) => getArtifact(requirement.artifactId).name);
+		statusMessage.textContent = `The recipe still needs ${missing.join(" and ")}. Find them in this region.`;
+		return;
+	}
+
+	for (const requirement of sceneLevel.recipe.requirements) {
+		getArtifact(requirement.artifactId).stock -= requirement.quantity;
+	}
+	state.cash += sceneLevel.recipe.reward;
+	state.recipeComplete = true;
+	statusMessage.textContent = sceneLevel.transitionText;
+	renderMarketUI();
+}
+
+function advanceRegion() {
+	if (!state.recipeComplete || state.regionIndex >= window.GAME_LEVELS.length - 1) return;
+	const nextRegion = window.GAME_LEVELS[state.regionIndex + 1];
+	loadRegion(state.regionIndex + 1, nextRegion.arrivalText);
+}
+
+function loadRegion(index, message) {
+	const definition = window.GAME_LEVELS[index];
+	if (!definition) return;
+	state.regionIndex = index;
+	state.recipeComplete = false;
+	sceneLevel = {
+		...definition,
+		palette: { ...definition.palette },
+		stalls: definition.stalls.map((stall) => ({ ...stall })),
+		solidScenery: definition.solidScenery.map((prop) => ({ ...prop })),
+		traders: definition.traders.map((trader) => ({ ...trader })),
+		pickups: definition.pickups.map((pickup) => ({ ...pickup, radius: 11, collected: false })),
+	};
+	sceneLevel.obstacles = [...sceneLevel.stalls, ...sceneLevel.solidScenery]
+		.map(({ x, y, width, height }) => ({ x, y, width, height }));
+	player.x = definition.spawn.x;
+	player.y = definition.spawn.y;
+	sceneInput.keys.clear();
+	sceneInput.target = null;
+	nearbyTrader = null;
+	touchTalkButton.disabled = true;
+	traderPrompt.hidden = true;
+	sceneCanvas.setAttribute("aria-label", `Top-down view of ${definition.name}. Collect artifacts and talk with ${sceneLevel.traders[0].name}.`);
+	updateNearbyTrader();
+	renderMarketUI();
+	statusMessage.textContent = message;
 }
 
 // Scene update
@@ -285,18 +374,19 @@ function updateScene(deltaTime) {
 
 // Scene drawing
 function drawSceneBackground(context) {
-	context.fillStyle = "#d8d0b9";
+	const palette = sceneLevel.palette;
+	context.fillStyle = palette.floor;
 	context.fillRect(0, 0, sceneLevel.width, sceneLevel.height);
-	context.fillStyle = "#7b816d";
+	context.fillStyle = palette.wall;
 	context.fillRect(0, 0, sceneLevel.width, 82);
-	context.fillStyle = "#64715e";
+	context.fillStyle = palette.wallShade;
 	context.fillRect(0, 75, sceneLevel.width, 12);
 
-	context.fillStyle = "#c1b89f";
+	context.fillStyle = palette.floor;
 	context.fillRect(28, 87, 904, 425);
-	context.fillStyle = "#d3c8ac";
+	context.fillStyle = palette.path;
 	context.fillRect(28, 352, 904, 145);
-	context.strokeStyle = "#b3a78d";
+	context.strokeStyle = palette.grid;
 	context.lineWidth = 2;
 	for (let x = 55; x < 930; x += 74) {
 		context.beginPath();
@@ -309,28 +399,29 @@ function drawSceneBackground(context) {
 	context.lineTo(928, 424);
 	context.stroke();
 
-	context.fillStyle = "#e4d7b8";
+	context.fillStyle = palette.trim;
 	context.fillRect(30, 87, 900, 12);
-	context.strokeStyle = "#68725f";
+	context.strokeStyle = palette.border;
 	context.lineWidth = 5;
 	context.strokeRect(29, 86, 902, 426);
-	context.fillStyle = "#52644d";
+	context.fillStyle = palette.sign;
 	context.font = "500 13px 'DM Mono', monospace";
 	context.textAlign = "left";
-	context.fillText("OLD QUARTER", 49, 56);
+	context.fillText(sceneLevel.name.toUpperCase(), 49, 56);
 	context.textAlign = "right";
-	context.fillText("MARKET LANE  /  OPEN", 910, 56);
+	context.fillText(sceneLevel.caption.split("·")[0].trim(), 910, 56);
 	context.textAlign = "left";
 }
 
 function drawSolidScenery(context) {
+	const palette = sceneLevel.palette;
 	for (const prop of sceneLevel.solidScenery) {
 		context.fillStyle = "#292b2835";
 		context.fillRect(prop.x + 4, prop.y + 5, prop.width, prop.height);
-		if (prop.type === "crate") {
-			context.fillStyle = "#8e6849";
+		if (["crate", "ice-crate"].includes(prop.type)) {
+			context.fillStyle = prop.type === "ice-crate" ? "#9bbfc1" : "#8e6849";
 			context.fillRect(prop.x, prop.y, prop.width, prop.height);
-			context.strokeStyle = "#604a37";
+			context.strokeStyle = prop.type === "ice-crate" ? "#4e7b87" : "#604a37";
 			context.lineWidth = 3;
 			context.strokeRect(prop.x + 3, prop.y + 3, prop.width - 6, prop.height - 6);
 			context.beginPath();
@@ -339,20 +430,72 @@ function drawSolidScenery(context) {
 			context.moveTo(prop.x + prop.width - 5, prop.y + 5);
 			context.lineTo(prop.x + 5, prop.y + prop.height - 5);
 			context.stroke();
-		} else if (prop.type === "planter") {
-			context.fillStyle = "#9b6049";
-			context.fillRect(prop.x + 4, prop.y + 14, prop.width - 8, prop.height - 14);
-			context.fillStyle = "#52644d";
+		} else if (prop.type === "barrel") {
+			context.fillStyle = "#79563e";
 			context.beginPath();
-			context.ellipse(prop.x + prop.width / 2, prop.y + 14, prop.width / 2, 14, 0, Math.PI, Math.PI * 2);
+			context.ellipse(prop.x + prop.width / 2, prop.y + prop.height / 2, prop.width / 2, prop.height / 2, 0, 0, Math.PI * 2);
 			context.fill();
-			context.fillRect(prop.x + 10, prop.y - 2, 8, 24);
-			context.fillRect(prop.x + prop.width - 18, prop.y - 3, 8, 25);
-		} else {
+			context.strokeStyle = "#d1ad71";
+			context.lineWidth = 3;
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + 10, prop.width / 2, 5, 0, 0, Math.PI * 2);
+			context.ellipse(prop.x + prop.width / 2, prop.y + prop.height - 10, prop.width / 2, 5, 0, 0, Math.PI * 2);
+			context.stroke();
+		} else if (["planter", "cactus", "coral-bush"].includes(prop.type)) {
+			context.fillStyle = prop.type === "coral-bush" ? "#bd654d" : "#9b6049";
+			context.fillRect(prop.x + 4, prop.y + 14, prop.width - 8, prop.height - 14);
+			context.fillStyle = prop.type === "coral-bush" ? "#e78a67" : palette.sign;
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + 14, prop.width / 2, prop.type === "cactus" ? 16 : 14, 0, Math.PI, Math.PI * 2);
+			context.fill();
+			if (prop.type === "cactus") {
+				context.fillRect(prop.x + 10, prop.y - 2, 8, 24);
+				context.fillRect(prop.x + prop.width - 18, prop.y - 3, 8, 25);
+			} else if (prop.type === "coral-bush") {
+				context.fillRect(prop.x + 10, prop.y - 4, 6, 22);
+				context.fillRect(prop.x + prop.width - 16, prop.y - 2, 6, 20);
+			}
+		} else if (["boulder", "sandstone"].includes(prop.type)) {
+			context.fillStyle = prop.type === "sandstone" ? "#ad7950" : "#59684d";
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + prop.height / 2, prop.width / 2, prop.height / 2, -0.1, 0, Math.PI * 2);
+			context.fill();
+			context.fillStyle = "#ffffff30";
+			context.beginPath();
+			context.ellipse(prop.x + prop.width * 0.38, prop.y + prop.height * 0.35, prop.width * 0.2, prop.height * 0.15, -0.2, 0, Math.PI * 2);
+			context.fill();
+		} else if (["basket", "bench"].includes(prop.type)) {
 			context.fillStyle = "#745b43";
-			context.fillRect(prop.x, prop.y + 7, prop.width, 9);
-			context.fillRect(prop.x + 8, prop.y + 15, 7, 9);
-			context.fillRect(prop.x + prop.width - 15, prop.y + 15, 7, 9);
+			context.fillRect(prop.x, prop.y + 5, prop.width, 10);
+			context.fillRect(prop.x + 8, prop.y + 13, 7, prop.height);
+			context.fillRect(prop.x + prop.width - 15, prop.y + 13, 7, prop.height);
+			if (prop.type === "basket") {
+				context.strokeStyle = "#c2a16a";
+				context.lineWidth = 2;
+				for (let x = prop.x + 10; x < prop.x + prop.width; x += 12) {
+					context.beginPath();
+					context.moveTo(x, prop.y + 7);
+					context.lineTo(x, prop.y + 19);
+					context.stroke();
+				}
+			}
+		} else if (prop.type === "urn") {
+			context.fillStyle = "#b56e46";
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + prop.height / 2, prop.width / 2, prop.height / 2, 0, 0, Math.PI * 2);
+			context.fill();
+			context.fillStyle = "#f0c98e";
+			context.fillRect(prop.x + prop.width / 2 - 12, prop.y + 3, 24, 5);
+		} else if (prop.type === "driftwood") {
+			context.fillStyle = "#82664d";
+			context.beginPath();
+			context.moveTo(prop.x, prop.y + prop.height);
+			context.lineTo(prop.x + 12, prop.y + 4);
+			context.lineTo(prop.x + prop.width * 0.48, prop.y + prop.height * 0.42);
+			context.lineTo(prop.x + prop.width - 4, prop.y + 2);
+			context.lineTo(prop.x + prop.width, prop.y + prop.height);
+			context.closePath();
+			context.fill();
 		}
 	}
 }
@@ -365,11 +508,11 @@ function drawStalls(context) {
 		context.fillRect(stall.x, stall.y + 31, stall.width, stall.height - 31);
 		context.fillStyle = stall.canopy;
 		context.fillRect(stall.x - 5, stall.y, stall.width + 10, 48);
-		context.fillStyle = "#f2eee5";
+		context.fillStyle = sceneLevel.palette.stripe;
 		for (let stripe = 0; stripe < 5; stripe += 1) {
 			context.fillRect(stall.x + 18 + stripe * 34, stall.y + 5, 16, 40);
 		}
-		context.fillStyle = "#292b28";
+		context.fillStyle = sceneLevel.palette.sign;
 		context.font = "500 10px 'DM Mono', monospace";
 		context.textAlign = "center";
 		context.fillText(stall.name, stall.x + stall.width / 2, stall.y + 72);
@@ -436,6 +579,7 @@ function drawPickups(context) {
 }
 
 function drawMarketDetails(context) {
+	const palette = sceneLevel.palette;
 	for (const lampX of sceneLevel.lamps) {
 		const glow = 0.1 + (Math.sin(sceneClock * 2 + lampX) + 1) * 0.025;
 		context.fillStyle = `rgba(246, 210, 135, ${glow})`;
@@ -444,12 +588,12 @@ function drawMarketDetails(context) {
 		context.fill();
 		context.fillStyle = "#3e493e";
 		context.fillRect(lampX - 2, 94, 4, 17);
-		context.fillStyle = "#d6b66e";
+		context.fillStyle = palette.lamp;
 		context.fillRect(lampX - 7, 107, 14, 17);
 	}
 
-	context.fillStyle = "#8e7555";
-	for (const pebble of [[76, 385], [315, 466], [626, 384], [893, 460], [338, 336], [628, 338]]) {
+	context.fillStyle = palette.stone;
+	for (const pebble of sceneLevel.decorations) {
 		context.beginPath();
 		context.ellipse(pebble[0], pebble[1], 4, 2, 0.3, 0, Math.PI * 2);
 		context.fill();
@@ -490,15 +634,17 @@ function drawPlayer(context) {
 }
 
 function drawSceneUI(context) {
+	const requirements = sceneLevel.recipe.requirements;
+	const collectedCount = requirements.filter((requirement) => getArtifact(requirement.artifactId).stock >= requirement.quantity).length;
 	context.fillStyle = "#292b28d9";
 	context.fillRect(28, 461, 222, 42);
 	context.fillStyle = "#f2eee5";
 	context.font = "500 11px 'DM Mono', monospace";
 	context.textAlign = "left";
-	context.fillText("ARTIFACTS", 42, 479);
+	context.fillText(state.recipeComplete ? "ROUTE OPEN" : sceneLevel.recipe.name.toUpperCase(), 42, 479);
 	context.fillStyle = "#d8cdb5";
 	context.font = "11px 'DM Sans', sans-serif";
-	context.fillText("Walk over a find to pick it up", 42, 494);
+	context.fillText(state.recipeComplete ? "Trade complete · route open" : `${collectedCount} / ${requirements.length} recipe items gathered`, 42, 494);
 }
 
 function drawScene() {
@@ -534,5 +680,5 @@ function frame(timestamp) {
 	window.requestAnimationFrame(frame);
 }
 
-renderMarketUI();
+loadRegion(0, window.GAME_LEVELS[0].arrivalText);
 window.requestAnimationFrame(frame);

@@ -9,6 +9,7 @@
 	<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 	<link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
 	<link rel="stylesheet" href="style.css">
+	<script src="levels.js" defer></script>
 	<script src="game.js" defer></script>
 </head>
 <body>
@@ -23,7 +24,7 @@
 
 		<section class="intro" aria-label="Market overview">
 			<div>
-				<p class="eyebrow">THE OLD QUARTER · MORNING MARKET</p>
+				<p class="eyebrow" id="region-caption">THE OLD QUARTER · MORNING MARKET</p>
 				<h1 id="page-title">A good eye<br>makes a fortune.</h1>
 			</div>
 			<div class="wallet" aria-label="Available coins">
@@ -39,6 +40,7 @@
 					<p class="eyebrow">WANDER THE STALLS</p>
 					<h2 id="scene-title">Old Quarter Market</h2>
 				</div>
+				<p class="region-label" id="region-label">REGION 1 / 4</p>
 				<p id="scene-controls">WASD / arrows to move · click to walk · E or Talk near a trader</p>
 			</div>
 			<div class="canvas-frame">
@@ -68,6 +70,18 @@
 					<span aria-hidden="true">↻</span> Next day
 				</button>
 			</div>
+			<aside class="recipe-panel" aria-labelledby="recipe-name">
+				<div class="recipe-copy">
+					<p class="eyebrow">TRADER'S RECIPE</p>
+					<h3 id="recipe-name">Loading recipe</h3>
+					<p id="recipe-target"></p>
+				</div>
+				<ul class="recipe-ingredients" id="recipe-ingredients"></ul>
+				<div class="recipe-actions">
+					<button class="trade-button buy-button" id="trade-recipe" type="button" disabled>Make trade</button>
+					<button class="advance-button" id="advance-region" type="button" hidden>Next region</button>
+				</div>
+			</aside>
 
 			<div class="market-table" role="table" aria-label="Available artifacts">
 				<div class="table-head" role="row">
