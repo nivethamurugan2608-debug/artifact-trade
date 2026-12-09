@@ -1,9 +1,18 @@
+const TUTORIAL_STEPS = [
+	{ title: "Move around safely", instruction: "Use WASD, arrow keys, the touch pad, or click a spot in the scene. Take a few steps to begin." },
+	{ title: "Try a solid edge", instruction: "Walk into a stall or solid prop. It will stop you safely; nothing can hurt you here." },
+	{ title: "Collect two finds", instruction: "Walk over one Sun-Cast Coin and one Glassbird. Both must be collected from the floor." },
+	{ title: "Check your satchel", instruction: "Open Satchel above and confirm you have at least 1 Sun-Cast Coin and 1 Glassbird. The recipe uses exactly one of each." },
+	{ title: "Trade with the keeper", instruction: "Walk into the Curio Keeper's marked range, then press E, Talk, or Trade. The route stays closed until both recipe quantities are ready." },
+];
+
 // Market state
 const state = {
 	day: 1,
 	cash: 120,
 	regionIndex: 0,
 	recipeComplete: false,
+	tutorial: { step: 0, moved: false, collisionTried: false, collectedIds: new Set(), satchelChecked: false, complete: false },
 	artifacts: window.GAME_ARTIFACTS.map((artifact) => ({ ...artifact, stock: 0 })),
 };
 
@@ -21,6 +30,14 @@ const recipeTarget = document.querySelector("#recipe-target");
 const recipeIngredients = document.querySelector("#recipe-ingredients");
 const tradeRecipeButton = document.querySelector("#trade-recipe");
 const advanceRegionButton = document.querySelector("#advance-region");
+const satchelToggle = document.querySelector("#satchel-toggle");
+const satchelPanel = document.querySelector("#satchel-panel");
+const satchelCount = document.querySelector("#satchel-count");
+const satchelItems = document.querySelector("#satchel-items");
+const tutorialPanel = document.querySelector("#tutorial-panel");
+const tutorialStepLabel = document.querySelector("#tutorial-step-label");
+const tutorialTitle = document.querySelector("#tutorial-title");
+const tutorialInstruction = document.querySelector("#tutorial-instruction");
 const sceneCanvas = document.querySelector("#game-scene");
 const sceneContext = sceneCanvas.getContext("2d");
 const touchControls = document.querySelector(".touch-controls");
@@ -60,7 +77,10 @@ function hasRecipeIngredients() {
 }
 
 function canTradeRecipe() {
+	const tutorialAllowsTrade = sceneLevel.id !== "old-quarter"
+		|| state.tutorial.step >= TUTORIAL_STEPS.length - 1;
 	return !state.recipeComplete
+		&& tutorialAllowsTrade
 		&& nearbyTrader?.id === sceneLevel.recipe.traderId
 		&& hasRecipeIngredients();
 }
@@ -86,6 +106,68 @@ function renderRecipeUI() {
 	if (!advanceRegionButton.hidden) advanceRegionButton.textContent = `Travel to ${window.GAME_LEVELS[state.regionIndex + 1].name}`;
 }
 
+function renderSatchelUI() {
+	const totalItems = state.artifacts.reduce((total, artifact) => total + artifact.stock, 0);
+	const ownedArtifacts = state.artifacts.filter((artifact) => artifact.stock > 0);
+	satchelCount.textContent = totalItems;
+	satchelItems.innerHTML = ownedArtifacts.length
+		? ownedArtifacts.map((artifact) => `<li><span>${artifact.name}</span><strong>× ${artifact.stock}</strong></li>`).join("")
+		: "<li class=\"satchel-empty\">Your satchel is empty.</li>";
+}
+
+function renderTutorialUI() {
+	if (sceneLevel.id !== "old-quarter") {
+		tutorialPanel.hidden = true;
+		return;
+	}
+	tutorialPanel.hidden = false;
+	if (state.tutorial.complete) {
+		tutorialStepLabel.textContent = "INTRO COMPLETE · NO TIMER";
+		tutorialTitle.textContent = "Mistwater Reach is open";
+		tutorialInstruction.textContent = "The Curio Keeper accepted exactly one Sun-Cast Coin and one Glassbird. Travel when you are ready.";
+		return;
+	}
+	const step = TUTORIAL_STEPS[state.tutorial.step];
+	tutorialStepLabel.textContent = `STEP ${state.tutorial.step + 1} OF ${TUTORIAL_STEPS.length} · NO TIMER`;
+	tutorialTitle.textContent = step.title;
+	tutorialInstruction.textContent = step.instruction;
+}
+
+function advanceTutorial() {
+	if (sceneLevel.id !== "old-quarter" || state.tutorial.complete) return;
+	const requiredPickups = sceneLevel.recipe.requirements.map((requirement) => requirement.artifactId);
+	let changed = true;
+	while (changed) {
+		changed = false;
+		if (state.tutorial.step === 0 && state.tutorial.moved) {
+			state.tutorial.step = 1;
+			changed = true;
+		} else if (state.tutorial.step === 1 && state.tutorial.collisionTried) {
+			state.tutorial.step = 2;
+			changed = true;
+		} else if (state.tutorial.step === 2 && requiredPickups.every((id) => state.tutorial.collectedIds.has(id))) {
+			state.tutorial.step = 3;
+			changed = true;
+		} else if (state.tutorial.step === 3 && state.tutorial.satchelChecked && hasRecipeIngredients()) {
+			state.tutorial.step = 4;
+			changed = true;
+		}
+	}
+	renderTutorialUI();
+	renderRecipeUI();
+}
+
+function toggleSatchel() {
+	const opening = satchelPanel.hidden;
+	satchelPanel.hidden = !opening;
+	satchelToggle.setAttribute("aria-expanded", String(opening));
+	renderSatchelUI();
+	if (opening && sceneLevel.id === "old-quarter" && state.tutorial.step === 3 && hasRecipeIngredients()) {
+		state.tutorial.satchelChecked = true;
+		advanceTutorial();
+	}
+}
+
 function renderMarketUI() {
 	cashValue.textContent = state.cash;
 	dayLabel.textContent = `DAY ${String(state.day).padStart(2, "0")}`;
@@ -109,6 +191,8 @@ function renderMarketUI() {
 		</article>
 	`).join("");
 	renderRecipeUI();
+	renderSatchelUI();
+	renderTutorialUI();
 }
 
 function trade(action, artifactId) {
@@ -135,6 +219,7 @@ marketList.addEventListener("click", (event) => {
 
 tradeRecipeButton.addEventListener("click", completeRecipe);
 advanceRegionButton.addEventListener("click", advanceRegion);
+satchelToggle.addEventListener("click", toggleSatchel);
 
 document.querySelector("#next-day").addEventListener("click", () => {
 	state.day += 1;
@@ -273,13 +358,23 @@ function collectNearbyArtifacts() {
 		pickup.collected = true;
 		artifact.stock += 1;
 		collectedAny = true;
+		if (sceneLevel.id === "old-quarter" && !state.tutorial.complete) {
+			state.tutorial.collectedIds.add(pickup.artifactId);
+		}
 		statusMessage.textContent = `Found a ${artifact.name.toLowerCase()}. It is now in your pack.`;
 	}
-	if (collectedAny) renderMarketUI();
+	if (collectedAny) {
+		advanceTutorial();
+		renderMarketUI();
+	}
 }
 
 function completeRecipe() {
 	if (state.recipeComplete) return;
+	if (sceneLevel.id === "old-quarter" && state.tutorial.step < TUTORIAL_STEPS.length - 1) {
+		statusMessage.textContent = "Finish the movement, collision, pickup, and satchel steps before making the route trade.";
+		return;
+	}
 	if (getNearestTraderInRange()?.id !== sceneLevel.recipe.traderId) {
 		statusMessage.textContent = `Move into ${sceneLevel.traders[0].name}'s marked range to make this trade.`;
 		return;
@@ -297,6 +392,11 @@ function completeRecipe() {
 	}
 	state.cash += sceneLevel.recipe.reward;
 	state.recipeComplete = true;
+	if (sceneLevel.id === "old-quarter") {
+		state.tutorial.complete = true;
+		state.tutorial.step = TUTORIAL_STEPS.length;
+		renderTutorialUI();
+	}
 	statusMessage.textContent = sceneLevel.transitionText;
 	renderMarketUI();
 }
@@ -326,6 +426,8 @@ function loadRegion(index, message) {
 	player.y = definition.spawn.y;
 	sceneInput.keys.clear();
 	sceneInput.target = null;
+	satchelPanel.hidden = true;
+	satchelToggle.setAttribute("aria-expanded", "false");
 	nearbyTrader = null;
 	touchTalkButton.disabled = true;
 	traderPrompt.hidden = true;
@@ -361,12 +463,22 @@ function updateScene(deltaTime) {
 	const magnitude = Math.hypot(moveX, moveY);
 	player.moving = magnitude > 0;
 	if (magnitude > 0) {
+		const previousX = player.x;
+		const previousY = player.y;
+		let hitSolid = false;
 		player.facingX = moveX / magnitude;
 		player.facingY = moveY / magnitude;
 		moveX = player.facingX * player.speed * deltaTime;
 		moveY = player.facingY * player.speed * deltaTime;
 		if (canMoveTo(player.x + moveX, player.y)) player.x += moveX;
+		else hitSolid = true;
 		if (canMoveTo(player.x, player.y + moveY)) player.y += moveY;
+		else hitSolid = true;
+		if (sceneLevel.id === "old-quarter" && !state.tutorial.complete) {
+			if (state.tutorial.step === 0 && (player.x !== previousX || player.y !== previousY)) state.tutorial.moved = true;
+			if (state.tutorial.step === 1 && hitSolid) state.tutorial.collisionTried = true;
+			advanceTutorial();
+		}
 	}
 	collectNearbyArtifacts();
 	updateNearbyTrader();

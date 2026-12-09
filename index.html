@@ -19,7 +19,18 @@
 				<span class="brand-mark" aria-hidden="true">R</span>
 				<span>RELIC EXCHANGE</span>
 			</a>
-			<div class="day-counter"><span class="status-dot" aria-hidden="true"></span><span id="day-label">DAY 01</span></div>
+			<div class="topbar-actions">
+				<div class="satchel-wrap">
+					<button class="satchel-toggle" id="satchel-toggle" type="button" aria-expanded="false" aria-controls="satchel-panel">
+						<span aria-hidden="true">▤</span> Satchel <strong id="satchel-count">0</strong>
+					</button>
+					<aside class="satchel-panel" id="satchel-panel" aria-labelledby="satchel-title" hidden>
+						<h2 id="satchel-title">Your satchel</h2>
+						<ul id="satchel-items"></ul>
+					</aside>
+				</div>
+				<div class="day-counter"><span class="status-dot" aria-hidden="true"></span><span id="day-label">DAY 01</span></div>
+			</div>
 		</header>
 
 		<section class="intro" aria-label="Market overview">
@@ -58,6 +69,14 @@
 					<button class="interact-button" type="button" data-interact disabled aria-label="Talk to nearby trader"><span aria-hidden="true">✦</span><span>Talk</span></button>
 				</div>
 			</div>
+			<aside class="tutorial-panel" id="tutorial-panel" aria-live="polite" aria-atomic="true">
+				<div class="tutorial-step-label" id="tutorial-step-label">STEP 1 OF 5 · NO TIMER</div>
+				<div>
+					<h3 id="tutorial-title">Move around safely</h3>
+					<p id="tutorial-instruction">Use WASD, arrow keys, the touch pad, or click a spot in the scene. Take a few steps to begin.</p>
+				</div>
+				<p class="tutorial-safety"><strong>SAFE PRACTICE</strong><span>No timer, health loss, or penalties. Take your time.</span></p>
+			</aside>
 		</section>
 
 		<section class="market-section" id="market" aria-labelledby="market-title">
