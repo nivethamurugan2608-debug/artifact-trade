@@ -39,12 +39,22 @@
 					<p class="eyebrow">WANDER THE STALLS</p>
 					<h2 id="scene-title">Old Quarter Market</h2>
 				</div>
-				<p id="scene-controls">Click the scene, then move with WASD or arrow keys. Click or tap to walk.</p>
+				<p id="scene-controls">WASD / arrows to move · click to walk · E or Talk near a trader</p>
 			</div>
 			<div class="canvas-frame">
-				<canvas id="game-scene" width="960" height="540" tabindex="0" aria-label="Top-down view of the Old Quarter Market. Use WASD or arrow keys to move, or click a destination.">
+				<canvas id="game-scene" width="960" height="540" tabindex="0" aria-label="Top-down view of the Old Quarter Market. Use WASD or arrow keys to move, click a destination, collect artifacts, and press E near a trader.">
 					Your browser does not support HTML Canvas. The artifact market is still available below.
 				</canvas>
+				<div class="scene-prompt" id="trader-prompt" aria-live="polite" hidden></div>
+				<div class="touch-controls" aria-label="Touch controls">
+					<div class="direction-pad" aria-label="Movement controls">
+						<button class="move-up" type="button" data-move-key="arrowup" aria-label="Move up">↑</button>
+						<button class="move-left" type="button" data-move-key="arrowleft" aria-label="Move left">←</button>
+						<button class="move-right" type="button" data-move-key="arrowright" aria-label="Move right">→</button>
+						<button class="move-down" type="button" data-move-key="arrowdown" aria-label="Move down">↓</button>
+					</div>
+					<button class="interact-button" type="button" data-interact disabled aria-label="Talk to nearby trader"><span aria-hidden="true">✦</span><span>Talk</span></button>
+				</div>
 			</div>
 		</section>
 

@@ -8,13 +8,26 @@ const sceneLevel = {
 		{ x: 388, y: 144, width: 184, height: 176, name: "OLD MAPS & CHARTS", color: "#52644d", canopy: "#829071" },
 		{ x: 674, y: 178, width: 184, height: 142, name: "THE GLASS HOUSE", color: "#547986", canopy: "#8eabb0" },
 	],
-	obstacles: [
-		{ x: 102, y: 178, width: 184, height: 142 },
-		{ x: 388, y: 144, width: 184, height: 176 },
-		{ x: 674, y: 178, width: 184, height: 142 },
+	solidScenery: [
+		{ type: "crate", x: 52, y: 444, width: 42, height: 38 },
+		{ type: "planter", x: 866, y: 438, width: 48, height: 44 },
+		{ type: "bench", x: 438, y: 472, width: 84, height: 22 },
+	],
+	traders: [
+		{ id: "curio-keeper", x: 194, y: 344, name: "the Curio Keeper", color: "#8b5744", range: 68 },
+		{ id: "map-seller", x: 480, y: 344, name: "the Map Seller", color: "#52644d", range: 68 },
+		{ id: "glassblower", x: 766, y: 344, name: "the Glassblower", color: "#547986", range: 68 },
+	],
+	pickups: [
+		{ artifactId: "sun-coin", x: 126, y: 386, radius: 11, collected: false },
+		{ artifactId: "glassbird", x: 326, y: 420, radius: 11, collected: false },
+		{ artifactId: "brass-compass", x: 626, y: 420, radius: 11, collected: false },
+		{ artifactId: "inkstone", x: 830, y: 382, radius: 11, collected: false },
+		{ artifactId: "moon-vial", x: 530, y: 416, radius: 11, collected: false },
 	],
 	lamps: [118, 350, 610, 842],
 };
+sceneLevel.obstacles = [...sceneLevel.stalls, ...sceneLevel.solidScenery];
 
 // Market state
 const artifacts = [
@@ -37,6 +50,9 @@ const dayLabel = document.querySelector("#day-label");
 const statusMessage = document.querySelector("#status-message");
 const sceneCanvas = document.querySelector("#game-scene");
 const sceneContext = sceneCanvas.getContext("2d");
+const touchControls = document.querySelector(".touch-controls");
+const touchTalkButton = document.querySelector("[data-interact]");
+const traderPrompt = document.querySelector("#trader-prompt");
 const sceneInput = {
 	keys: new Set(),
 	target: null,
@@ -44,10 +60,13 @@ const sceneInput = {
 const player = {
 	x: sceneLevel.width / 2,
 	y: 416,
-	radius: 12,
+	radius: 14,
 	speed: 210,
+	facingX: 0,
+	facingY: 1,
+	moving: false,
 };
-let sceneScale = 1;
+let nearbyTrader = null;
 let frameTime = 0;
 let sceneClock = 0;
 
@@ -121,6 +140,11 @@ sceneCanvas.addEventListener("pointerdown", (event) => {
 
 sceneCanvas.addEventListener("keydown", (event) => {
 	const key = event.key.toLowerCase();
+	if (key === "e") {
+		event.preventDefault();
+		if (!event.repeat) interactWithTrader();
+		return;
+	}
 	if (["arrowup", "arrowdown", "arrowleft", "arrowright", "w", "a", "s", "d"].includes(key)) {
 		event.preventDefault();
 		sceneInput.keys.add(key);
@@ -133,6 +157,33 @@ window.addEventListener("keyup", (event) => {
 });
 
 sceneCanvas.addEventListener("blur", () => sceneInput.keys.clear());
+
+touchControls.addEventListener("pointerdown", (event) => {
+	const button = event.target.closest("button");
+	if (!button) return;
+	event.preventDefault();
+	event.stopPropagation();
+	if (button.dataset.moveKey) {
+		sceneInput.keys.add(button.dataset.moveKey);
+		sceneInput.target = null;
+		button.classList.add("is-pressed");
+		button.setPointerCapture(event.pointerId);
+	} else if (button.hasAttribute("data-interact")) {
+		interactWithTrader();
+	}
+});
+
+function releaseTouchControl(event) {
+	const button = event.target.closest("button[data-move-key]");
+	if (!button) return;
+	sceneInput.keys.delete(button.dataset.moveKey);
+	button.classList.remove("is-pressed");
+}
+
+touchControls.addEventListener("pointerup", releaseTouchControl);
+touchControls.addEventListener("pointercancel", releaseTouchControl);
+touchControls.addEventListener("lostpointercapture", releaseTouchControl);
+window.addEventListener("blur", () => sceneInput.keys.clear());
 
 // Collision
 function circleHitsRectangle(x, y, radius, rectangle) {
@@ -150,6 +201,49 @@ function canMoveTo(x, y) {
 		&& y - player.radius >= bounds.y
 		&& y + player.radius <= bounds.y + bounds.height;
 	return insideBounds && !sceneLevel.obstacles.some((obstacle) => circleHitsRectangle(x, y, player.radius, obstacle));
+}
+
+function getNearestTraderInRange() {
+	let nearest = null;
+	let nearestDistance = Infinity;
+	for (const trader of sceneLevel.traders) {
+		const distance = Math.hypot(player.x - trader.x, player.y - trader.y);
+		if (distance <= trader.range && distance < nearestDistance) {
+			nearest = trader;
+			nearestDistance = distance;
+		}
+	}
+	return nearest;
+}
+
+function interactWithTrader() {
+	const trader = getNearestTraderInRange();
+	statusMessage.textContent = trader
+		? `You are talking with ${trader.name}. Trade with the stalls below.`
+		: "Move closer to a trader to talk. Their interaction range is marked when you are near.";
+}
+
+function updateNearbyTrader() {
+	const trader = getNearestTraderInRange();
+	if (trader?.id === nearbyTrader?.id) return;
+	nearbyTrader = trader;
+	touchTalkButton.disabled = !trader;
+	traderPrompt.hidden = !trader;
+	if (trader) traderPrompt.textContent = `IN RANGE · Press E or Talk to ${trader.name}`;
+}
+
+function collectNearbyArtifacts() {
+	for (const pickup of sceneLevel.pickups) {
+		if (pickup.collected) continue;
+		const distance = Math.hypot(player.x - pickup.x, player.y - pickup.y);
+		if (distance > player.radius + pickup.radius) continue;
+		const artifact = state.artifacts.find((item) => item.id === pickup.artifactId);
+		if (!artifact) continue;
+		pickup.collected = true;
+		artifact.stock += 1;
+		statusMessage.textContent = `Found a ${artifact.name.toLowerCase()}. It is now in your pack.`;
+		renderMarketUI();
+	}
 }
 
 // Scene update
@@ -176,11 +270,17 @@ function updateScene(deltaTime) {
 	}
 
 	const magnitude = Math.hypot(moveX, moveY);
-	if (magnitude === 0) return;
-	moveX = moveX / magnitude * player.speed * deltaTime;
-	moveY = moveY / magnitude * player.speed * deltaTime;
-	if (canMoveTo(player.x + moveX, player.y)) player.x += moveX;
-	if (canMoveTo(player.x, player.y + moveY)) player.y += moveY;
+	player.moving = magnitude > 0;
+	if (magnitude > 0) {
+		player.facingX = moveX / magnitude;
+		player.facingY = moveY / magnitude;
+		moveX = player.facingX * player.speed * deltaTime;
+		moveY = player.facingY * player.speed * deltaTime;
+		if (canMoveTo(player.x + moveX, player.y)) player.x += moveX;
+		if (canMoveTo(player.x, player.y + moveY)) player.y += moveY;
+	}
+	collectNearbyArtifacts();
+	updateNearbyTrader();
 }
 
 // Scene drawing
@@ -211,6 +311,9 @@ function drawSceneBackground(context) {
 
 	context.fillStyle = "#e4d7b8";
 	context.fillRect(30, 87, 900, 12);
+	context.strokeStyle = "#68725f";
+	context.lineWidth = 5;
+	context.strokeRect(29, 86, 902, 426);
 	context.fillStyle = "#52644d";
 	context.font = "500 13px 'DM Mono', monospace";
 	context.textAlign = "left";
@@ -218,6 +321,40 @@ function drawSceneBackground(context) {
 	context.textAlign = "right";
 	context.fillText("MARKET LANE  /  OPEN", 910, 56);
 	context.textAlign = "left";
+}
+
+function drawSolidScenery(context) {
+	for (const prop of sceneLevel.solidScenery) {
+		context.fillStyle = "#292b2835";
+		context.fillRect(prop.x + 4, prop.y + 5, prop.width, prop.height);
+		if (prop.type === "crate") {
+			context.fillStyle = "#8e6849";
+			context.fillRect(prop.x, prop.y, prop.width, prop.height);
+			context.strokeStyle = "#604a37";
+			context.lineWidth = 3;
+			context.strokeRect(prop.x + 3, prop.y + 3, prop.width - 6, prop.height - 6);
+			context.beginPath();
+			context.moveTo(prop.x + 5, prop.y + 5);
+			context.lineTo(prop.x + prop.width - 5, prop.y + prop.height - 5);
+			context.moveTo(prop.x + prop.width - 5, prop.y + 5);
+			context.lineTo(prop.x + 5, prop.y + prop.height - 5);
+			context.stroke();
+		} else if (prop.type === "planter") {
+			context.fillStyle = "#9b6049";
+			context.fillRect(prop.x + 4, prop.y + 14, prop.width - 8, prop.height - 14);
+			context.fillStyle = "#52644d";
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + 14, prop.width / 2, 14, 0, Math.PI, Math.PI * 2);
+			context.fill();
+			context.fillRect(prop.x + 10, prop.y - 2, 8, 24);
+			context.fillRect(prop.x + prop.width - 18, prop.y - 3, 8, 25);
+		} else {
+			context.fillStyle = "#745b43";
+			context.fillRect(prop.x, prop.y + 7, prop.width, 9);
+			context.fillRect(prop.x + 8, prop.y + 15, 7, 9);
+			context.fillRect(prop.x + prop.width - 15, prop.y + 15, 7, 9);
+		}
+	}
 }
 
 function drawStalls(context) {
@@ -246,6 +383,58 @@ function drawStalls(context) {
 	context.textAlign = "left";
 }
 
+function drawTraders(context) {
+	for (const trader of sceneLevel.traders) {
+		if (nearbyTrader?.id === trader.id) {
+			context.beginPath();
+			context.setLineDash([7, 6]);
+			context.strokeStyle = "#fff3cf";
+			context.lineWidth = 2;
+			context.arc(trader.x, trader.y - 2, trader.range, 0, Math.PI * 2);
+			context.stroke();
+			context.setLineDash([]);
+		}
+		context.fillStyle = "#292b2840";
+		context.beginPath();
+		context.ellipse(trader.x, trader.y, 13, 5, 0, 0, Math.PI * 2);
+		context.fill();
+		context.fillStyle = trader.color;
+		context.fillRect(trader.x - 10, trader.y - 23, 20, 21);
+		context.fillStyle = "#d8ae84";
+		context.beginPath();
+		context.arc(trader.x, trader.y - 29, 8, 0, Math.PI * 2);
+		context.fill();
+		context.fillStyle = "#514236";
+		context.fillRect(trader.x - 10, trader.y - 38, 20, 5);
+	}
+}
+
+function drawPickups(context) {
+	for (const pickup of sceneLevel.pickups) {
+		if (pickup.collected) continue;
+		const artifact = state.artifacts.find((item) => item.id === pickup.artifactId);
+		if (!artifact) continue;
+		context.fillStyle = "#292b2835";
+		context.beginPath();
+		context.ellipse(pickup.x, pickup.y + 5, 15, 6, 0, 0, Math.PI * 2);
+		context.fill();
+		context.fillStyle = "#f2eee5";
+		context.strokeStyle = "#94733d";
+		context.lineWidth = 2;
+		context.beginPath();
+		context.arc(pickup.x, pickup.y - 3, 13, 0, Math.PI * 2);
+		context.fill();
+		context.stroke();
+		context.fillStyle = "#735a39";
+		context.font = "18px 'DM Sans', sans-serif";
+		context.textAlign = "center";
+		context.textBaseline = "middle";
+		context.fillText(artifact.icon, pickup.x, pickup.y - 3);
+	}
+	context.textAlign = "left";
+	context.textBaseline = "alphabetic";
+}
+
 function drawMarketDetails(context) {
 	for (const lampX of sceneLevel.lamps) {
 		const glow = 0.1 + (Math.sin(sceneClock * 2 + lampX) + 1) * 0.025;
@@ -268,19 +457,36 @@ function drawMarketDetails(context) {
 }
 
 function drawPlayer(context) {
-	const bob = Math.sin(sceneClock * 9) * 1.4;
+	const bob = player.moving ? Math.sin(sceneClock * 11) * 1.5 : 0;
+	const side = player.facingX >= 0 ? -1 : 1;
 	context.fillStyle = "#292b2830";
 	context.beginPath();
-	context.ellipse(player.x, player.y + 12, 14, 6, 0, 0, Math.PI * 2);
+	context.ellipse(player.x, player.y - 1, 16, 6, 0, 0, Math.PI * 2);
 	context.fill();
+	context.fillStyle = "#805d3c";
+	context.fillRect(player.x + side * 11, player.y - 32 + bob, 8, 18);
+	context.fillStyle = "#3f3028";
+	context.fillRect(player.x - 9, player.y - 13 + bob, 7, 12);
+	context.fillRect(player.x + 2, player.y - 13 + bob, 7, 12);
+	context.fillStyle = "#342d27";
+	context.fillRect(player.x - 10, player.y - 3 + bob, 9, 4);
+	context.fillRect(player.x + 1, player.y - 3 + bob, 9, 4);
+	context.fillStyle = "#d7ad82";
+	context.fillRect(player.x - 15, player.y - 31 + bob, 6, 15);
+	context.fillRect(player.x + 9, player.y - 31 + bob, 6, 15);
 	context.fillStyle = "#35473a";
-	context.fillRect(player.x - 9, player.y - 2 + bob, 18, 19);
+	context.fillRect(player.x - 12, player.y - 34 + bob, 24, 23);
+	context.fillStyle = "#a45f43";
+	context.fillRect(player.x - 10, player.y - 28 + bob, 20, 5);
 	context.fillStyle = "#d7ad82";
 	context.beginPath();
-	context.arc(player.x, player.y - 8 + bob, 8, 0, Math.PI * 2);
+	context.arc(player.x, player.y - 42 + bob, 9, 0, Math.PI * 2);
 	context.fill();
 	context.fillStyle = "#76543f";
-	context.fillRect(player.x - 9, player.y - 16 + bob, 18, 5);
+	context.fillRect(player.x - 10, player.y - 51 + bob, 20, 6);
+	context.fillRect(player.x - 7, player.y - 56 + bob, 14, 7);
+	context.fillStyle = "#292b28";
+	context.fillRect(player.x + player.facingX * 3, player.y - 44 + bob, 2, 2);
 }
 
 function drawSceneUI(context) {
@@ -289,10 +495,10 @@ function drawSceneUI(context) {
 	context.fillStyle = "#f2eee5";
 	context.font = "500 11px 'DM Mono', monospace";
 	context.textAlign = "left";
-	context.fillText("MARKET WALKER", 42, 479);
+	context.fillText("ARTIFACTS", 42, 479);
 	context.fillStyle = "#d8cdb5";
 	context.font = "11px 'DM Sans', sans-serif";
-	context.fillText("Find a stall worth remembering", 42, 494);
+	context.fillText("Walk over a find to pick it up", 42, 494);
 }
 
 function drawScene() {
@@ -304,7 +510,7 @@ function drawScene() {
 		sceneCanvas.width = backingWidth;
 		sceneCanvas.height = backingHeight;
 	}
-	sceneScale = Math.min(bounds.width / sceneLevel.width, bounds.height / sceneLevel.height);
+	const sceneScale = Math.min(bounds.width / sceneLevel.width, bounds.height / sceneLevel.height);
 	const offsetX = (bounds.width - sceneLevel.width * sceneScale) / 2;
 	const offsetY = (bounds.height - sceneLevel.height * sceneScale) / 2;
 	sceneContext.setTransform(pixelRatio * sceneScale, 0, 0, pixelRatio * sceneScale, pixelRatio * offsetX, pixelRatio * offsetY);
@@ -312,6 +518,9 @@ function drawScene() {
 	drawSceneBackground(sceneContext);
 	drawMarketDetails(sceneContext);
 	drawStalls(sceneContext);
+	drawSolidScenery(sceneContext);
+	drawTraders(sceneContext);
+	drawPickups(sceneContext);
 	drawPlayer(sceneContext);
 	drawSceneUI(sceneContext);
 }
