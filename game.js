@@ -6,17 +6,82 @@ const TUTORIAL_STEPS = [
 	{ title: "Trade with the keeper", instruction: "Walk into the Curio Keeper's marked range, then press E, Talk, or Trade. The route stays closed until both recipe quantities are ready." },
 ];
 
-// Market state
-const state = {
-	day: 1,
-	cash: 120,
-	regionIndex: 0,
-	recipeComplete: false,
-	gameComplete: false,
-	exited: false,
-	tutorial: { step: 0, moved: false, collisionTried: false, collectedIds: new Set(), satchelChecked: false, complete: false },
-	artifacts: window.GAME_ARTIFACTS.map((artifact) => ({ ...artifact, stock: 0 })),
-};
+const PRACTICE_SAVE_KEY = "relic-exchange.practice.v1";
+const CHALLENGE_SAVE_KEY = "relic-exchange.challenge.v1";
+const CHALLENGE_LEVEL_INDICES = [0, 1, 2, 3];
+const CHALLENGE_SECONDS = 60;
+
+function createGameState() {
+	return {
+		day: 1,
+		cash: 120,
+		regionIndex: 0,
+		recipeComplete: false,
+		gameComplete: false,
+		exited: false,
+		collectedPickupsByRegion: {},
+		tutorial: { step: 0, moved: false, collisionTried: false, collectedIds: new Set(), satchelChecked: false, complete: false },
+		challenge: null,
+		artifacts: window.GAME_ARTIFACTS.map((artifact) => ({ ...artifact, stock: 0 })),
+	};
+}
+
+function loadPracticeState() {
+	const freshState = createGameState();
+	try {
+		const saved = JSON.parse(localStorage.getItem(PRACTICE_SAVE_KEY) || "null");
+		if (!saved || typeof saved !== "object") return freshState;
+		freshState.day = Number.isInteger(saved.day) && saved.day > 0 ? saved.day : 1;
+		freshState.cash = Number.isFinite(saved.cash) && saved.cash >= 0 ? saved.cash : freshState.cash;
+		freshState.regionIndex = Number.isInteger(saved.regionIndex)
+			? Math.max(0, Math.min(saved.regionIndex, window.GAME_LEVELS.length - 1))
+			: 0;
+		freshState.recipeComplete = Boolean(saved.recipeComplete);
+		freshState.gameComplete = Boolean(saved.gameComplete);
+		freshState.exited = Boolean(saved.exited);
+		freshState.collectedPickupsByRegion = saved.collectedPickupsByRegion && typeof saved.collectedPickupsByRegion === "object"
+			? saved.collectedPickupsByRegion
+			: {};
+		freshState.artifacts.forEach((artifact) => {
+			const savedArtifact = (Array.isArray(saved.artifacts) ? saved.artifacts : []).find((item) => item.id === artifact.id);
+			if (Number.isInteger(savedArtifact?.stock) && savedArtifact.stock >= 0) artifact.stock = savedArtifact.stock;
+			if (Number.isFinite(savedArtifact?.price) && savedArtifact.price > 0) artifact.price = savedArtifact.price;
+		});
+		if (saved.tutorial && typeof saved.tutorial === "object") {
+			freshState.tutorial = {
+				step: Number.isInteger(saved.tutorial.step) ? Math.max(0, Math.min(saved.tutorial.step, TUTORIAL_STEPS.length)) : 0,
+				moved: Boolean(saved.tutorial.moved),
+				collisionTried: Boolean(saved.tutorial.collisionTried),
+				collectedIds: new Set(Array.isArray(saved.tutorial.collectedIds) ? saved.tutorial.collectedIds : []),
+				satchelChecked: Boolean(saved.tutorial.satchelChecked),
+				complete: Boolean(saved.tutorial.complete),
+			};
+		}
+	} catch {
+		return freshState;
+	}
+	return freshState;
+}
+
+function loadChallengeRecord() {
+	try {
+		const record = JSON.parse(localStorage.getItem(CHALLENGE_SAVE_KEY) || "null");
+		return {
+			attempts: Number.isInteger(record?.attempts) ? Math.max(0, record.attempts) : 0,
+			bestSeconds: Number.isFinite(record?.bestSeconds) ? record.bestSeconds : null,
+			completedRuns: Number.isInteger(record?.completedRuns) ? Math.max(0, record.completedRuns) : 0,
+			abandonedRuns: Number.isInteger(record?.abandonedRuns) ? Math.max(0, record.abandonedRuns) : 0,
+		};
+	} catch {
+		return { attempts: 0, bestSeconds: null, completedRuns: 0, abandonedRuns: 0 };
+	}
+}
+
+let practiceState = loadPracticeState();
+let challengeState = null;
+let state = practiceState;
+let activeMode = "practice";
+let challengeRecord = loadChallengeRecord();
 
 let sceneLevel = null;
 const marketList = document.querySelector("#market-list");
@@ -40,6 +105,16 @@ const tutorialPanel = document.querySelector("#tutorial-panel");
 const tutorialStepLabel = document.querySelector("#tutorial-step-label");
 const tutorialTitle = document.querySelector("#tutorial-title");
 const tutorialInstruction = document.querySelector("#tutorial-instruction");
+const practiceModeButton = document.querySelector("#practice-mode");
+const challengeModeButton = document.querySelector("#challenge-mode");
+const modeStatus = document.querySelector("#mode-status");
+const challengeClock = document.querySelector("#challenge-clock");
+const restartChallengeButton = document.querySelector("#restart-challenge");
+const challengePanel = document.querySelector("#challenge-panel");
+const challengeKicker = document.querySelector("#challenge-kicker");
+const challengeTitle = document.querySelector("#challenge-title");
+const challengeMessage = document.querySelector("#challenge-message");
+const challengeProgress = document.querySelector("#challenge-progress");
 const completionPanel = document.querySelector("#completion-panel");
 const completionTitle = document.querySelector("#completion-title");
 const completionMessage = document.querySelector("#completion-message");
@@ -66,6 +141,132 @@ let nearbyTrader = null;
 let frameTime = 0;
 let sceneClock = 0;
 
+function saveChallengeRecord() {
+	try {
+		localStorage.setItem(CHALLENGE_SAVE_KEY, JSON.stringify(challengeRecord));
+	} catch {
+		modeStatus.textContent = "Challenge record could not be saved on this device.";
+	}
+}
+
+function savePracticeProgress() {
+	if (activeMode !== "practice") return;
+	if (sceneLevel && sceneLevel.id === window.GAME_LEVELS[state.regionIndex]?.id) {
+		state.collectedPickupsByRegion[sceneLevel.id] = sceneLevel.pickups.filter((pickup) => pickup.collected).map((pickup) => pickup.key);
+	}
+	try {
+		localStorage.setItem(PRACTICE_SAVE_KEY, JSON.stringify({
+			day: state.day,
+			cash: state.cash,
+			regionIndex: state.regionIndex,
+			recipeComplete: state.recipeComplete,
+			gameComplete: state.gameComplete,
+			exited: state.exited,
+			collectedPickupsByRegion: state.collectedPickupsByRegion,
+			artifacts: state.artifacts.map(({ id, stock, price }) => ({ id, stock, price })),
+			tutorial: { ...state.tutorial, collectedIds: [...state.tutorial.collectedIds] },
+		}));
+		modeStatus.textContent = "Practice · untimed · saved on this device";
+	} catch {
+		modeStatus.textContent = "Practice is untimed; local saving is unavailable in this browser.";
+	}
+}
+
+function isChallengeLocked() {
+	return activeMode === "challenge" && (!state.challenge?.active || state.challenge.expired || state.challenge.completed);
+}
+
+function startChallenge() {
+	challengeState = createGameState();
+	challengeState.challenge = {
+		active: true,
+		expired: false,
+		completed: false,
+		remainingSeconds: CHALLENGE_SECONDS,
+		startedAt: performance.now(),
+		tradesCompleted: 0,
+	};
+	state = challengeState;
+	activeMode = "challenge";
+	challengeRecord.attempts += 1;
+	saveChallengeRecord();
+	loadRegion(CHALLENGE_LEVEL_INDICES[0], "Challenge started. Four regional trades, 60 seconds. Collect only what each recipe asks for.");
+	renderMarketUI();
+}
+
+function expireChallenge() {
+	if (activeMode !== "challenge" || !state.challenge?.active) return;
+	state.challenge.active = false;
+	state.challenge.expired = true;
+	sceneInput.keys.clear();
+	sceneInput.target = null;
+	touchTalkButton.disabled = true;
+	traderPrompt.hidden = true;
+	nearbyTrader = null;
+	statusMessage.textContent = "Time expired. Trades are locked; restart for a fresh challenge run.";
+	renderMarketUI();
+}
+
+function updateChallengeTimer(timestamp) {
+	if (activeMode !== "challenge" || !state.challenge?.active) return;
+	state.challenge.remainingSeconds = Math.max(0, CHALLENGE_SECONDS - (timestamp - state.challenge.startedAt) / 1000);
+	challengeClock.textContent = Math.ceil(state.challenge.remainingSeconds);
+	if (state.challenge.remainingSeconds <= 0) expireChallenge();
+}
+
+function choosePracticeMode() {
+	if (activeMode === "practice") return;
+	if (state.challenge?.active) {
+		state.challenge.active = false;
+		state.challenge.expired = true;
+		challengeRecord.abandonedRuns = (challengeRecord.abandonedRuns || 0) + 1;
+		saveChallengeRecord();
+	}
+	state = practiceState;
+	activeMode = "practice";
+	const region = window.GAME_LEVELS[state.regionIndex] || window.GAME_LEVELS[0];
+	loadRegion(state.regionIndex, "Safe practice · untimed. Your challenge clock and challenge inventory are separate.", true);
+	renderMarketUI();
+}
+
+function renderModeUI() {
+	const isPractice = activeMode === "practice";
+	practiceModeButton.classList.toggle("is-active", isPractice);
+	practiceModeButton.setAttribute("aria-pressed", String(isPractice));
+	challengeModeButton.classList.toggle("is-active", !isPractice);
+	challengeModeButton.setAttribute("aria-pressed", String(!isPractice));
+	challengeClock.hidden = isPractice;
+	restartChallengeButton.hidden = isPractice;
+	challengePanel.hidden = isPractice;
+	if (isPractice) {
+		modeStatus.textContent = `Practice · untimed · saved on this device${challengeRecord.bestSeconds === null ? "" : ` · challenge best ${challengeRecord.bestSeconds}s`}`;
+		return;
+	}
+	const challenge = state.challenge;
+	challengeClock.textContent = Math.ceil(Math.max(0, challenge.remainingSeconds));
+	challengePanel.classList.toggle("is-failed", challenge.expired);
+	challengePanel.classList.toggle("is-won", challenge.completed);
+	challengeKicker.textContent = challenge.expired ? "TIME EXPIRED" : challenge.completed ? "FOUR TRADES COMPLETE" : "FOUR TRADES · 60 SECONDS";
+	challengeTitle.textContent = challenge.expired ? "Run ended" : challenge.completed ? "Challenge complete" : `Trade ${Math.min(challenge.tradesCompleted + 1, 4)} of 4`;
+	challengeMessage.textContent = challenge.expired
+		? "Time ran out before all four trades. Restart for a fresh timed run. Practice progress is unchanged."
+		: challenge.completed
+			? "All four exchanges are complete. Your safe-practice save remains separate."
+			: "Collect the listed items, reach the trader, and exchange before the clock reaches zero.";
+	challengeProgress.textContent = `${challenge.tradesCompleted} / 4 trades`;
+	modeStatus.textContent = challenge.expired
+		? "Challenge expired · trades are locked"
+		: challenge.completed
+			? `Challenge complete · best ${challengeRecord.bestSeconds ?? 60}s`
+			: `Challenge · stage ${state.regionIndex + 1} of 4 · room layout shifts each stage`;
+}
+
+	practiceModeButton.addEventListener("click", choosePracticeMode);
+	challengeModeButton.addEventListener("click", () => {
+		if (activeMode !== "challenge") startChallenge();
+	});
+	restartChallengeButton.addEventListener("click", startChallenge);
+
 // Market UI
 function getArtifact(artifactId) {
 	return state.artifacts.find((artifact) => artifact.id === artifactId);
@@ -89,10 +290,19 @@ function hasRecipeIngredients() {
 	return getMissingRecipeItems().length === 0;
 }
 
+function getNextRegionIndex() {
+	if (activeMode === "challenge") {
+		const nextStage = state.challenge.tradesCompleted;
+		return nextStage < CHALLENGE_LEVEL_INDICES.length ? CHALLENGE_LEVEL_INDICES[nextStage] : -1;
+	}
+	return state.regionIndex < window.GAME_LEVELS.length - 1 ? state.regionIndex + 1 : -1;
+}
+
 function canTradeRecipe() {
 	const tutorialAllowsTrade = sceneLevel.id !== "old-quarter"
 		|| state.tutorial.step >= TUTORIAL_STEPS.length - 1;
 	return !state.gameComplete
+		&& !isChallengeLocked()
 		&& !state.recipeComplete
 		&& tutorialAllowsTrade
 		&& nearbyTrader?.id === sceneLevel.recipe.traderId
@@ -107,7 +317,9 @@ function renderRecipeUI() {
 		? `Still needed: ${missing.map(({ artifact, held, quantity }) => `${artifact.name} ${held}/${quantity}`).join(", ")}.`
 		: "All recipe items are ready.";
 	recipeName.textContent = recipe.name;
-	recipeTarget.textContent = state.recipeComplete
+	recipeTarget.textContent = isChallengeLocked()
+		? state.challenge.expired ? "Time expired. Restart the challenge to trade again." : "This four-trade challenge is complete."
+		: state.recipeComplete
 		? sceneLevel.transitionText
 		: nearbyTrader?.id === recipe.traderId
 			? `In range of ${trader.name}. ${missingText}`
@@ -120,18 +332,19 @@ function renderRecipeUI() {
 	}).join("");
 	tradeRecipeButton.disabled = !canTradeRecipe();
 	tradeRecipeButton.textContent = state.recipeComplete ? "Recipe traded" : `Trade · +${recipe.reward} coins`;
-	completionPanel.hidden = !state.gameComplete;
-	if (state.gameComplete) {
+	completionPanel.hidden = !state.gameComplete || activeMode === "challenge";
+	if (state.gameComplete && activeMode === "practice") {
 		completionTitle.textContent = "The journey is complete";
 		completionMessage.textContent = "The Night Broker accepted the final exchange. Step through the glowing east gate to leave the observatory.";
 	}
-	nextDayButton.disabled = state.gameComplete;
+	nextDayButton.disabled = state.gameComplete || activeMode === "challenge" || isChallengeLocked();
 	satchelToggle.disabled = state.gameComplete;
 	marketList.querySelectorAll("button[data-action]").forEach((button) => {
-		button.disabled = state.gameComplete || button.disabled;
+		button.disabled = state.gameComplete || isChallengeLocked() || button.disabled;
 	});
-	advanceRegionButton.hidden = !state.recipeComplete || state.regionIndex >= window.GAME_LEVELS.length - 1;
-	if (!advanceRegionButton.hidden) advanceRegionButton.textContent = `Travel to ${window.GAME_LEVELS[state.regionIndex + 1].name}`;
+	const nextRegionIndex = getNextRegionIndex();
+	advanceRegionButton.hidden = !state.recipeComplete || nextRegionIndex < 0 || isChallengeLocked();
+	if (!advanceRegionButton.hidden) advanceRegionButton.textContent = `Travel to ${window.GAME_LEVELS[nextRegionIndex].name}`;
 }
 
 function renderSatchelUI() {
@@ -144,7 +357,7 @@ function renderSatchelUI() {
 }
 
 function renderTutorialUI() {
-	if (sceneLevel.id !== "old-quarter") {
+	if (activeMode !== "practice" || sceneLevel.id !== "old-quarter") {
 		tutorialPanel.hidden = true;
 		return;
 	}
@@ -201,7 +414,9 @@ function renderMarketUI() {
 	dayLabel.textContent = `DAY ${String(state.day).padStart(2, "0")}`;
 	marketTitle.textContent = sceneLevel.marketTitle;
 	regionCaption.textContent = sceneLevel.caption;
-	regionLabel.textContent = `REGION ${state.regionIndex + 1} / ${window.GAME_LEVELS.length}`;
+	regionLabel.textContent = activeMode === "challenge"
+		? `CHALLENGE ${Math.max(1, Math.min(state.challenge.tradesCompleted + (state.recipeComplete ? 0 : 1), CHALLENGE_LEVEL_INDICES.length))} / ${CHALLENGE_LEVEL_INDICES.length}`
+		: `REGION ${state.regionIndex + 1} / ${window.GAME_LEVELS.length}`;
 	sceneTitle.textContent = sceneLevel.name;
 	document.body.classList.toggle("game-complete", state.gameComplete);
 
@@ -222,10 +437,11 @@ function renderMarketUI() {
 	renderRecipeUI();
 	renderSatchelUI();
 	renderTutorialUI();
+	renderModeUI();
 }
 
 function trade(action, artifactId) {
-	if (state.gameComplete) return;
+	if (state.gameComplete || isChallengeLocked()) return;
 	const artifact = state.artifacts.find((item) => item.id === artifactId);
 	if (!artifact) return;
 
@@ -239,6 +455,7 @@ function trade(action, artifactId) {
 		statusMessage.textContent = `Sold a ${artifact.name.toLowerCase()} for ${artifact.price} coins.`;
 	}
 
+	savePracticeProgress();
 	renderMarketUI();
 }
 
@@ -252,13 +469,14 @@ advanceRegionButton.addEventListener("click", advanceRegion);
 satchelToggle.addEventListener("click", toggleSatchel);
 
 document.querySelector("#next-day").addEventListener("click", () => {
-	if (state.gameComplete) return;
+	if (state.gameComplete || isChallengeLocked() || activeMode === "challenge") return;
 	state.day += 1;
 	getCurrentMarketArtifacts().forEach((artifact) => {
 		const change = Math.round((Math.random() * 0.3 - 0.12) * artifact.price);
 		artifact.price = Math.max(5, artifact.price + change);
 	});
 	statusMessage.textContent = `Day ${state.day}: fresh prices are in. What catches your eye?`;
+	savePracticeProgress();
 	renderMarketUI();
 });
 
@@ -356,7 +574,7 @@ function getNearestTraderInRange() {
 }
 
 function interactWithTrader() {
-	if (state.gameComplete) return;
+	if (state.gameComplete || isChallengeLocked()) return;
 	const trader = getNearestTraderInRange();
 	if (!trader) {
 		statusMessage.textContent = "Move closer to the regional trader to trade the recipe.";
@@ -370,7 +588,7 @@ function interactWithTrader() {
 }
 
 function updateNearbyTrader() {
-	if (state.gameComplete) {
+	if (state.gameComplete || isChallengeLocked()) {
 		nearbyTrader = null;
 		touchTalkButton.disabled = true;
 		traderPrompt.hidden = true;
@@ -403,13 +621,14 @@ function collectNearbyArtifacts() {
 	}
 	if (collectedAny) {
 		advanceTutorial();
+		savePracticeProgress();
 		renderMarketUI();
 	}
 }
 
 function completeRecipe() {
-	if (state.gameComplete || state.recipeComplete) return;
-	if (sceneLevel.id === "old-quarter" && state.tutorial.step < TUTORIAL_STEPS.length - 1) {
+	if (state.gameComplete || state.recipeComplete || isChallengeLocked()) return;
+	if (activeMode === "practice" && sceneLevel.id === "old-quarter" && state.tutorial.step < TUTORIAL_STEPS.length - 1) {
 		statusMessage.textContent = "Finish the movement, collision, pickup, and satchel steps before making the route trade.";
 		return;
 	}
@@ -429,40 +648,74 @@ function completeRecipe() {
 	}
 	state.cash += sceneLevel.recipe.reward;
 	state.recipeComplete = true;
-	if (state.regionIndex === window.GAME_LEVELS.length - 1) {
+	if (activeMode === "challenge") {
+		state.challenge.tradesCompleted += 1;
+		if (state.challenge.tradesCompleted >= CHALLENGE_LEVEL_INDICES.length) {
+			state.challenge.active = false;
+			state.challenge.completed = true;
+			state.gameComplete = true;
+			const elapsedSeconds = Math.max(1, Math.ceil(CHALLENGE_SECONDS - state.challenge.remainingSeconds));
+			challengeRecord.completedRuns += 1;
+			challengeRecord.bestSeconds = challengeRecord.bestSeconds === null
+				? elapsedSeconds
+				: Math.min(challengeRecord.bestSeconds, elapsedSeconds);
+			saveChallengeRecord();
+		} else {
+			const nextLevel = window.GAME_LEVELS[CHALLENGE_LEVEL_INDICES[state.challenge.tradesCompleted]];
+			sceneLevel.transitionText = `Trade ${state.challenge.tradesCompleted} of 4 complete. ${nextLevel.name} is next.`;
+		}
+	} else if (state.regionIndex === window.GAME_LEVELS.length - 1) {
 		state.gameComplete = true;
 		nearbyTrader = null;
 		traderPrompt.hidden = true;
 		touchTalkButton.disabled = true;
 	}
-	if (sceneLevel.id === "old-quarter") {
+	if (activeMode === "practice" && sceneLevel.id === "old-quarter") {
 		state.tutorial.complete = true;
 		state.tutorial.step = TUTORIAL_STEPS.length;
 		renderTutorialUI();
 	}
-	statusMessage.textContent = sceneLevel.transitionText;
+	statusMessage.textContent = activeMode === "challenge" && state.challenge.completed
+		? "Challenge complete! All four trades are done."
+		: sceneLevel.transitionText;
+	if (activeMode === "practice") savePracticeProgress();
 	renderMarketUI();
 }
 
 function advanceRegion() {
-	if (!state.recipeComplete || state.regionIndex >= window.GAME_LEVELS.length - 1) return;
-	const nextRegion = window.GAME_LEVELS[state.regionIndex + 1];
-	loadRegion(state.regionIndex + 1, nextRegion.arrivalText);
+	if (!state.recipeComplete || isChallengeLocked()) return;
+	const nextRegionIndex = getNextRegionIndex();
+	if (nextRegionIndex < 0) return;
+	const nextRegion = window.GAME_LEVELS[nextRegionIndex];
+	loadRegion(nextRegionIndex, nextRegion.arrivalText);
 }
 
-function loadRegion(index, message) {
+function loadRegion(index, message, preserveRecipe = false) {
 	const definition = window.GAME_LEVELS[index];
 	if (!definition) return;
+	const recipeWasComplete = state.recipeComplete;
 	state.regionIndex = index;
-	state.recipeComplete = false;
+	state.recipeComplete = preserveRecipe && recipeWasComplete;
 	state.exited = false;
+	const challengeStage = activeMode === "challenge" ? state.challenge.tradesCompleted : -1;
+	const stageShift = challengeStage < 0 ? 0 : [0, 22, -18, 26][challengeStage] ?? 0;
+	const collectedKeys = activeMode === "practice" ? new Set(state.collectedPickupsByRegion[definition.id] || []) : new Set();
 	sceneLevel = {
 		...definition,
+		challengeStage,
+		stageShift,
 		palette: { ...definition.palette },
-		stalls: definition.stalls.map((stall) => ({ ...stall })),
-		solidScenery: definition.solidScenery.map((prop) => ({ ...prop })),
+		stalls: definition.stalls.map((stall, stallIndex) => ({ ...stall, x: stall.x + (stallIndex % 2 === 0 ? stageShift : -stageShift) })),
+		solidScenery: definition.solidScenery.map((prop, propIndex) => ({
+			...prop,
+			x: prop.x + (challengeStage >= 0 && propIndex === 1 ? -stageShift / 2 : 0),
+		})),
 		traders: definition.traders.map((trader) => ({ ...trader })),
-		pickups: definition.pickups.map((pickup) => ({ ...pickup, radius: 11, collected: false })),
+		pickups: definition.pickups.map((pickup, pickupIndex) => {
+			const key = `${definition.id}:${pickupIndex}`;
+			return { ...pickup, key, radius: 11, collected: collectedKeys.has(key) };
+		}),
+		trail: definition.trail?.map(([x, y], pointIndex) => [x + (pointIndex % 2 ? stageShift / 3 : 0), y]),
 	};
 	sceneLevel.obstacles = [...sceneLevel.stalls, ...sceneLevel.solidScenery]
 		.map(({ x, y, width, height }) => ({ x, y, width, height }));
@@ -479,11 +732,17 @@ function loadRegion(index, message) {
 	updateNearbyTrader();
 	renderMarketUI();
 	statusMessage.textContent = message;
+	savePracticeProgress();
 }
 
 // Scene update
 function updateScene(deltaTime) {
 	sceneClock += deltaTime;
+	if (isChallengeLocked()) {
+		player.moving = false;
+		updateNearbyTrader();
+		return;
+	}
 	let moveX = 0;
 	let moveY = 0;
 	const keys = sceneInput.keys;
@@ -519,9 +778,15 @@ function updateScene(deltaTime) {
 		if (canMoveTo(player.x, player.y + moveY)) player.y += moveY;
 		else hitSolid = true;
 		if (sceneLevel.id === "old-quarter" && !state.tutorial.complete) {
+			const previousStep = state.tutorial.step;
+			const hadMoved = state.tutorial.moved;
+			const hadCollision = state.tutorial.collisionTried;
 			if (state.tutorial.step === 0 && (player.x !== previousX || player.y !== previousY)) state.tutorial.moved = true;
 			if (state.tutorial.step === 1 && hitSolid) state.tutorial.collisionTried = true;
 			advanceTutorial();
+			if (state.tutorial.step !== previousStep || state.tutorial.moved !== hadMoved || state.tutorial.collisionTried !== hadCollision) {
+				savePracticeProgress();
+			}
 		}
 	}
 	collectNearbyArtifacts();
@@ -1036,16 +1301,20 @@ function drawPlayer(context) {
 
 function drawSceneUI(context) {
 	const requirements = sceneLevel.recipe.requirements;
-	const collectedCount = requirements.filter((requirement) => getArtifact(requirement.artifactId).stock >= requirement.quantity).length;
+	const collectedCount = requirements.reduce((total, requirement) => total + Math.min(getArtifact(requirement.artifactId).stock, requirement.quantity), 0);
+	const requiredCount = requirements.reduce((total, requirement) => total + requirement.quantity, 0);
 	context.fillStyle = "#292b28d9";
 	context.fillRect(28, 461, 222, 42);
 	context.fillStyle = "#f2eee5";
 	context.font = "500 11px 'DM Mono', monospace";
 	context.textAlign = "left";
-	context.fillText(state.recipeComplete ? "ROUTE OPEN" : sceneLevel.recipe.name.toUpperCase(), 42, 479);
+	const challengeStage = activeMode === "challenge" && state.challenge
+		? Math.max(1, Math.min(state.challenge.tradesCompleted + (state.recipeComplete ? 0 : 1), 4))
+		: 0;
+	context.fillText(activeMode === "challenge" ? `CHALLENGE TRADE ${challengeStage} / 4` : state.recipeComplete ? "ROUTE OPEN" : sceneLevel.recipe.name.toUpperCase(), 42, 479);
 	context.fillStyle = "#d8cdb5";
 	context.font = "11px 'DM Sans', sans-serif";
-	context.fillText(state.recipeComplete ? "Trade complete · route open" : `${collectedCount} / ${requirements.length} recipe items gathered`, 42, 494);
+	context.fillText(state.recipeComplete ? "Trade complete · route open" : `${collectedCount} / ${requiredCount} recipe items gathered`, 42, 494);
 }
 
 function drawScene() {
@@ -1076,6 +1345,7 @@ function drawScene() {
 
 // Animation loop
 function frame(timestamp) {
+	updateChallengeTimer(timestamp);
 	const deltaTime = frameTime === 0 ? 0 : Math.min((timestamp - frameTime) / 1000, 0.05);
 	frameTime = timestamp;
 	updateScene(deltaTime);
@@ -1083,5 +1353,13 @@ function frame(timestamp) {
 	window.requestAnimationFrame(frame);
 }
 
-loadRegion(0, window.GAME_LEVELS[0].arrivalText);
+loadRegion(state.regionIndex, state.regionIndex === 0
+	? window.GAME_LEVELS[0].arrivalText
+	: `Practice restored at ${window.GAME_LEVELS[state.regionIndex].name}. Your practice save is separate from the timed challenge.`, true);
+sceneLevel.pickups.forEach((pickup, pickupIndex) => {
+	pickup.key = `${sceneLevel.id}:${pickupIndex}`;
+	pickup.collected = (state.collectedPickupsByRegion[sceneLevel.id] || []).includes(pickup.key);
+});
+renderMarketUI();
+savePracticeProgress();
 window.requestAnimationFrame(frame);

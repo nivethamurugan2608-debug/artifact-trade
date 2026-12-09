@@ -54,6 +54,25 @@
 				<p class="region-label" id="region-label">REGION 1 / 4</p>
 				<p id="scene-controls">WASD / arrows to move · click to walk · E or Talk near a trader</p>
 			</div>
+			<div class="mode-bar" aria-label="Game mode">
+				<div class="mode-switch" role="group" aria-label="Choose practice or challenge">
+					<button id="practice-mode" class="mode-button is-active" type="button" aria-pressed="true">Safe practice</button>
+					<button id="challenge-mode" class="mode-button" type="button" aria-pressed="false">60-second challenge</button>
+				</div>
+				<div class="mode-status" id="mode-status" aria-live="polite">Practice · untimed · progress saves on this device</div>
+				<div class="challenge-tools">
+					<strong class="challenge-clock" id="challenge-clock" hidden>60</strong>
+					<button class="restart-button" id="restart-challenge" type="button" title="Restart the 60-second challenge" aria-label="Restart the 60-second challenge" hidden>↻</button>
+				</div>
+			</div>
+			<aside class="challenge-panel" id="challenge-panel" aria-live="assertive" hidden>
+				<div>
+					<p class="eyebrow" id="challenge-kicker">FOUR TRADES · 60 SECONDS</p>
+					<h3 id="challenge-title">Challenge ready</h3>
+					<p id="challenge-message">Complete the regional recipes before time runs out. This run is separate from safe practice.</p>
+				</div>
+				<strong class="challenge-progress" id="challenge-progress">0 / 4 trades</strong>
+			</aside>
 			<div class="canvas-frame">
 				<canvas id="game-scene" width="960" height="540" tabindex="0" aria-label="Top-down view of the Old Quarter Market. Use WASD or arrow keys to move, click a destination, collect artifacts, and press E near a trader.">
 					Your browser does not support HTML Canvas. The artifact market is still available below.
