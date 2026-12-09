@@ -190,7 +190,7 @@ function startChallenge() {
 	activeMode = "challenge";
 	challengeRecord.attempts += 1;
 	saveChallengeRecord();
-	loadRegion(CHALLENGE_LEVEL_INDICES[0], "Challenge started. Four regional trades, 60 seconds. Collect only what each recipe asks for.");
+	loadRegion(CHALLENGE_LEVEL_INDICES[0], "Mastery started. Complete all four regional trades within 60 seconds.");
 	renderMarketUI();
 }
 
@@ -203,7 +203,7 @@ function expireChallenge() {
 	touchTalkButton.disabled = true;
 	traderPrompt.hidden = true;
 	nearbyTrader = null;
-	statusMessage.textContent = "Time expired. Trades are locked; restart for a fresh challenge run.";
+	statusMessage.textContent = "Mastery time expired. Trades are locked; restart for a fresh run.";
 	renderMarketUI();
 }
 
@@ -224,7 +224,6 @@ function choosePracticeMode() {
 	}
 	state = practiceState;
 	activeMode = "practice";
-	const region = window.GAME_LEVELS[state.regionIndex] || window.GAME_LEVELS[0];
 	loadRegion(state.regionIndex, "Safe practice · untimed. Your challenge clock and challenge inventory are separate.", true);
 	renderMarketUI();
 }
@@ -239,26 +238,26 @@ function renderModeUI() {
 	restartChallengeButton.hidden = isPractice;
 	challengePanel.hidden = isPractice;
 	if (isPractice) {
-		modeStatus.textContent = `Practice · untimed · saved on this device${challengeRecord.bestSeconds === null ? "" : ` · challenge best ${challengeRecord.bestSeconds}s`}`;
+		modeStatus.textContent = `Practice · untimed · saved on this device${challengeRecord.bestSeconds === null ? "" : ` · Mastery best ${challengeRecord.bestSeconds}s`}`;
 		return;
 	}
 	const challenge = state.challenge;
 	challengeClock.textContent = Math.ceil(Math.max(0, challenge.remainingSeconds));
 	challengePanel.classList.toggle("is-failed", challenge.expired);
 	challengePanel.classList.toggle("is-won", challenge.completed);
-	challengeKicker.textContent = challenge.expired ? "TIME EXPIRED" : challenge.completed ? "FOUR TRADES COMPLETE" : "FOUR TRADES · 60 SECONDS";
-	challengeTitle.textContent = challenge.expired ? "Run ended" : challenge.completed ? "Challenge complete" : `Trade ${Math.min(challenge.tradesCompleted + 1, 4)} of 4`;
+	challengeKicker.textContent = challenge.expired ? "MASTERY TIME EXPIRED" : challenge.completed ? "FOUR TRADES COMPLETE" : "MASTERY · FOUR TRADES · 60 SECONDS";
+	challengeTitle.textContent = challenge.expired ? "Mastery run ended" : challenge.completed ? "Mastery complete" : `Trade ${Math.min(challenge.tradesCompleted + 1, 4)} of 4`;
 	challengeMessage.textContent = challenge.expired
-		? "Time ran out before all four trades. Restart for a fresh timed run. Practice progress is unchanged."
+		? "Time ran out before all four trades. Restart for a fresh Mastery run. Practice progress is unchanged."
 		: challenge.completed
 			? "All four exchanges are complete. Your safe-practice save remains separate."
 			: "Collect the listed items, reach the trader, and exchange before the clock reaches zero.";
 	challengeProgress.textContent = `${challenge.tradesCompleted} / 4 trades`;
 	modeStatus.textContent = challenge.expired
-		? "Challenge expired · trades are locked"
+		? "Mastery expired · trades are locked"
 		: challenge.completed
-			? `Challenge complete · best ${challengeRecord.bestSeconds ?? 60}s`
-			: `Challenge · stage ${state.regionIndex + 1} of 4 · room layout shifts each stage`;
+			? `Mastery complete · best ${challengeRecord.bestSeconds ?? 60}s`
+			: `Mastery · stage ${state.regionIndex + 1} of 4 · room layout shifts each stage`;
 }
 
 	practiceModeButton.addEventListener("click", choosePracticeMode);
@@ -318,7 +317,7 @@ function renderRecipeUI() {
 		: "All recipe items are ready.";
 	recipeName.textContent = recipe.name;
 	recipeTarget.textContent = isChallengeLocked()
-		? state.challenge.expired ? "Time expired. Restart the challenge to trade again." : "This four-trade challenge is complete."
+		? state.challenge.expired ? "Mastery time expired. Restart the run to trade again." : "This four-trade Mastery run is complete."
 		: state.recipeComplete
 		? sceneLevel.transitionText
 		: nearbyTrader?.id === recipe.traderId
@@ -654,6 +653,9 @@ function completeRecipe() {
 			state.challenge.active = false;
 			state.challenge.completed = true;
 			state.gameComplete = true;
+			nearbyTrader = null;
+			traderPrompt.hidden = true;
+			touchTalkButton.disabled = true;
 			const elapsedSeconds = Math.max(1, Math.ceil(CHALLENGE_SECONDS - state.challenge.remainingSeconds));
 			challengeRecord.completedRuns += 1;
 			challengeRecord.bestSeconds = challengeRecord.bestSeconds === null
@@ -676,7 +678,7 @@ function completeRecipe() {
 		renderTutorialUI();
 	}
 	statusMessage.textContent = activeMode === "challenge" && state.challenge.completed
-		? "Challenge complete! All four trades are done."
+		? "Mastery complete! All four trades are done."
 		: sceneLevel.transitionText;
 	if (activeMode === "practice") savePracticeProgress();
 	renderMarketUI();
