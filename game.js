@@ -699,6 +699,66 @@ function drawSolidScenery(context) {
 			context.lineTo(prop.x + prop.width / 2, prop.y + 25);
 			context.closePath();
 			context.fill();
+		} else if (prop.type === "switchback-ledge") {
+			context.fillStyle = "#77827b";
+			context.fillRect(prop.x, prop.y + 8, prop.width, prop.height - 8);
+			context.fillStyle = "#b0b7a4";
+			context.fillRect(prop.x + 4, prop.y + 2, prop.width - 8, 9);
+			context.fillStyle = "#d2d0b6";
+			context.fillRect(prop.x + 15, prop.y + 15, 17, 3);
+			context.fillRect(prop.x + prop.width - 28, prop.y + 22, 14, 3);
+		} else if (prop.type === "scree-field") {
+			for (let rock = 0; rock < 9; rock += 1) {
+				const rockX = prop.x + 8 + (rock * 29) % (prop.width - 14);
+				const rockY = prop.y + 8 + (rock * 17) % (prop.height - 12);
+				context.fillStyle = rock % 2 === 0 ? "#697975" : "#8b9588";
+				context.beginPath();
+				context.ellipse(rockX, rockY, 8, 5, (rock % 3 - 1) * 0.2, 0, Math.PI * 2);
+				context.fill();
+			}
+		} else if (prop.type === "windbreak") {
+			context.fillStyle = "#6e7569";
+			context.fillRect(prop.x, prop.y + 9, prop.width, 7);
+			context.fillStyle = "#926e4c";
+			for (let post = prop.x + 7; post < prop.x + prop.width; post += 24) {
+				context.fillRect(post, prop.y + 2, 5, prop.height + 5);
+			}
+			context.fillStyle = "#d1c69c";
+			context.fillRect(prop.x + 8, prop.y + 2, prop.width - 17, 5);
+		} else if (prop.type === "reed-bundle") {
+			context.fillStyle = "#71845d";
+			for (let reed = 0; reed < 7; reed += 1) {
+				const reedX = prop.x + 7 + reed * 7;
+				context.fillRect(reedX, prop.y + 6 + reed % 3 * 4, 3, prop.height - 7);
+			}
+			context.fillStyle = "#b39a63";
+			context.fillRect(prop.x + 5, prop.y + prop.height - 14, prop.width - 10, 5);
+		} else if (prop.type === "standing-stone") {
+			context.fillStyle = "#707d72";
+			context.beginPath();
+			context.moveTo(prop.x + 4, prop.y + prop.height);
+			context.lineTo(prop.x + 8, prop.y + 10);
+			context.lineTo(prop.x + prop.width / 2, prop.y + 2);
+			context.lineTo(prop.x + prop.width - 6, prop.y + 14);
+			context.lineTo(prop.x + prop.width - 3, prop.y + prop.height);
+			context.closePath();
+			context.fill();
+			context.strokeStyle = "#c5c6a5";
+			context.lineWidth = 3;
+			context.beginPath();
+			context.moveTo(prop.x + prop.width / 2, prop.y + 16);
+			context.lineTo(prop.x + prop.width / 2, prop.y + 34);
+			context.stroke();
+		} else if (prop.type === "moor-bridge") {
+			context.fillStyle = "#715d43";
+			context.fillRect(prop.x, prop.y + 5, prop.width, 9);
+			context.fillStyle = "#a8875d";
+			for (let plank = prop.x + 7; plank < prop.x + prop.width; plank += 13) {
+				context.fillRect(plank, prop.y + 6, 3, 8);
+			}
+			context.fillStyle = "#5c5544";
+			context.fillRect(prop.x + 8, prop.y + 14, 6, prop.height);
+			context.fillRect(prop.x + prop.width - 14, prop.y + 14, 6, prop.height);
 		}
 	}
 }
@@ -803,6 +863,21 @@ function drawMarketDetails(context) {
 	}
 }
 
+function drawTrail(context) {
+	if (!sceneLevel.trail?.length) return;
+	context.save();
+	context.strokeStyle = sceneLevel.trailColor;
+	context.lineWidth = 5;
+	context.lineCap = "round";
+	context.lineJoin = "round";
+	context.setLineDash([5, 11]);
+	context.beginPath();
+	context.moveTo(sceneLevel.trail[0][0], sceneLevel.trail[0][1]);
+	for (const point of sceneLevel.trail.slice(1)) context.lineTo(point[0], point[1]);
+	context.stroke();
+	context.restore();
+}
+
 function drawPlayer(context) {
 	const bob = player.moving ? Math.sin(sceneClock * 11) * 1.5 : 0;
 	const side = player.facingX >= 0 ? -1 : 1;
@@ -865,6 +940,7 @@ function drawScene() {
 	sceneContext.setTransform(pixelRatio * sceneScale, 0, 0, pixelRatio * sceneScale, pixelRatio * offsetX, pixelRatio * offsetY);
 	sceneContext.clearRect(0, 0, sceneLevel.width, sceneLevel.height);
 	drawSceneBackground(sceneContext);
+	drawTrail(sceneContext);
 	drawMarketDetails(sceneContext);
 	drawStalls(sceneContext);
 	drawSolidScenery(sceneContext);
