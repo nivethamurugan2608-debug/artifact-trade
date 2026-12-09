@@ -69,11 +69,18 @@ function getCurrentMarketArtifacts() {
 	return sceneLevel.artifactIds.map(getArtifact).filter(Boolean);
 }
 
+function getMissingRecipeItems() {
+	return sceneLevel.recipe.requirements
+		.map((requirement) => ({
+			artifact: getArtifact(requirement.artifactId),
+			quantity: requirement.quantity,
+		}))
+		.filter(({ artifact, quantity }) => !artifact || artifact.stock < quantity)
+		.map(({ artifact, quantity }) => ({ artifact, quantity, held: artifact?.stock ?? 0 }));
+}
+
 function hasRecipeIngredients() {
-	return sceneLevel.recipe.requirements.every((requirement) => {
-		const artifact = getArtifact(requirement.artifactId);
-		return artifact && artifact.stock >= requirement.quantity;
-	});
+	return getMissingRecipeItems().length === 0;
 }
 
 function canTradeRecipe() {
@@ -88,12 +95,16 @@ function canTradeRecipe() {
 function renderRecipeUI() {
 	const recipe = sceneLevel.recipe;
 	const trader = sceneLevel.traders.find((item) => item.id === recipe.traderId);
+	const missing = getMissingRecipeItems();
+	const missingText = missing.length
+		? `Still needed: ${missing.map(({ artifact, held, quantity }) => `${artifact.name} ${held}/${quantity}`).join(", ")}.`
+		: "All recipe items are ready.";
 	recipeName.textContent = recipe.name;
 	recipeTarget.textContent = state.recipeComplete
 		? sceneLevel.transitionText
 		: nearbyTrader?.id === recipe.traderId
-			? `In range of ${trader.name}. Ingredients are ready when each count is met.`
-			: `Talk to ${trader.name} inside the marked ${trader.range}-unit range.`;
+			? `In range of ${trader.name}. ${missingText}`
+			: `Talk to ${trader.name} inside the marked ${trader.range}-unit range. Needs ${recipe.requirements.map((requirement) => `${requirement.quantity} ${getArtifact(requirement.artifactId).name}`).join(" + ")}.`;
 	recipeIngredients.innerHTML = recipe.requirements.map((requirement) => {
 		const artifact = getArtifact(requirement.artifactId);
 		const ready = state.recipeComplete || artifact.stock >= requirement.quantity;
@@ -380,10 +391,9 @@ function completeRecipe() {
 		return;
 	}
 	if (!hasRecipeIngredients()) {
-		const missing = sceneLevel.recipe.requirements
-			.filter((requirement) => getArtifact(requirement.artifactId).stock < requirement.quantity)
-			.map((requirement) => getArtifact(requirement.artifactId).name);
-		statusMessage.textContent = `The recipe still needs ${missing.join(" and ")}. Find them in this region.`;
+		const missing = getMissingRecipeItems()
+			.map(({ artifact, held, quantity }) => `${artifact.name} ${held}/${quantity}`);
+		statusMessage.textContent = `Missing items: ${missing.join(", ")}. Collect or buy the listed quantities before trading.`;
 		return;
 	}
 
@@ -510,6 +520,19 @@ function drawSceneBackground(context) {
 	context.moveTo(32, 424);
 	context.lineTo(928, 424);
 	context.stroke();
+	if (sceneLevel.waterline) {
+		context.fillStyle = sceneLevel.waterline.color;
+		context.fillRect(30, 499, 900, 13);
+		context.strokeStyle = sceneLevel.waterline.foam;
+		context.lineWidth = 2;
+		for (let x = 42; x < 930; x += 112) {
+			const waveY = 504 + Math.sin(sceneClock * 2 + x) * 1.5;
+			context.beginPath();
+			context.moveTo(x, waveY);
+			context.quadraticCurveTo(x + 13, waveY - 3, x + 26, waveY);
+			context.stroke();
+		}
+	}
 
 	context.fillStyle = palette.trim;
 	context.fillRect(30, 87, 900, 12);
@@ -606,6 +629,74 @@ function drawSolidScenery(context) {
 			context.lineTo(prop.x + prop.width * 0.48, prop.y + prop.height * 0.42);
 			context.lineTo(prop.x + prop.width - 4, prop.y + 2);
 			context.lineTo(prop.x + prop.width, prop.y + prop.height);
+			context.closePath();
+			context.fill();
+		} else if (prop.type === "mooring-post") {
+			context.fillStyle = "#5c4939";
+			context.fillRect(prop.x + 7, prop.y + 4, prop.width - 14, prop.height - 4);
+			context.fillStyle = "#a9845b";
+			context.fillRect(prop.x + 2, prop.y + 2, prop.width - 4, 8);
+			context.strokeStyle = "#d1b27b";
+			context.lineWidth = 3;
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + 21, prop.width / 2, 5, 0, 0, Math.PI * 2);
+			context.ellipse(prop.x + prop.width / 2, prop.y + 36, prop.width / 2, 5, 0, 0, Math.PI * 2);
+			context.stroke();
+		} else if (prop.type === "net-stack") {
+			context.fillStyle = "#53777a";
+			context.fillRect(prop.x, prop.y + 7, prop.width, prop.height - 7);
+			context.strokeStyle = "#d5c9a1";
+			context.lineWidth = 2;
+			for (let x = prop.x + 5; x < prop.x + prop.width; x += 11) {
+				context.beginPath();
+				context.moveTo(x, prop.y + 7);
+				context.lineTo(x + 12, prop.y + prop.height);
+				context.stroke();
+			}
+			for (let y = prop.y + 13; y < prop.y + prop.height; y += 10) {
+				context.beginPath();
+				context.moveTo(prop.x, y);
+				context.lineTo(prop.x + prop.width, y);
+				context.stroke();
+			}
+		} else if (prop.type === "tide-pool") {
+			context.fillStyle = "#4e8993";
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + prop.height / 2, prop.width / 2, prop.height / 2, 0, 0, Math.PI * 2);
+			context.fill();
+			context.strokeStyle = "#d8e6d3";
+			context.lineWidth = 3;
+			context.stroke();
+			context.beginPath();
+			context.moveTo(prop.x + 14, prop.y + prop.height / 2);
+			context.quadraticCurveTo(prop.x + prop.width / 2, prop.y + 5, prop.x + prop.width - 12, prop.y + prop.height / 2);
+			context.stroke();
+		} else if (prop.type === "ridge-rock") {
+			context.fillStyle = "#606e6c";
+			context.beginPath();
+			context.moveTo(prop.x, prop.y + prop.height);
+			context.lineTo(prop.x + 8, prop.y + 16);
+			context.lineTo(prop.x + prop.width * 0.45, prop.y + 2);
+			context.lineTo(prop.x + prop.width - 5, prop.y + 18);
+			context.lineTo(prop.x + prop.width, prop.y + prop.height);
+			context.closePath();
+			context.fill();
+		} else if (prop.type === "snowbank") {
+			context.fillStyle = "#e2e4d7";
+			context.beginPath();
+			context.ellipse(prop.x + prop.width / 2, prop.y + prop.height / 2, prop.width / 2, prop.height / 2, 0, Math.PI, Math.PI * 2);
+			context.lineTo(prop.x + prop.width, prop.y + prop.height);
+			context.lineTo(prop.x, prop.y + prop.height);
+			context.closePath();
+			context.fill();
+		} else if (prop.type === "wind-post") {
+			context.fillStyle = "#695c48";
+			context.fillRect(prop.x + prop.width / 2 - 3, prop.y + 8, 6, prop.height - 8);
+			context.fillStyle = "#c2704e";
+			context.beginPath();
+			context.moveTo(prop.x + prop.width / 2, prop.y + 8);
+			context.lineTo(prop.x + prop.width - 3, prop.y + 17);
+			context.lineTo(prop.x + prop.width / 2, prop.y + 25);
 			context.closePath();
 			context.fill();
 		}
