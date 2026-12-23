@@ -71,12 +71,12 @@ function loadChallengeRecord() {
 	try {
 		const record = JSON.parse(localStorage.getItem(CHALLENGE_SAVE_KEY) || "null");
 		return {
-			attempts: Number.isInteger(record?.attempts) ? Math.max(0, record.attempts) : 0,
+			attempts: Number.isSafeInteger(record?.attempts) ? Math.max(0, record.attempts) : 0,
 			bestSeconds: Number.isFinite(record?.bestSeconds) && record.bestSeconds >= 1 && record.bestSeconds <= CHALLENGE_SECONDS
 				? record.bestSeconds
 				: null,
-			completedRuns: Number.isInteger(record?.completedRuns) ? Math.max(0, record.completedRuns) : 0,
-			abandonedRuns: Number.isInteger(record?.abandonedRuns) ? Math.max(0, record.abandonedRuns) : 0,
+			completedRuns: Number.isSafeInteger(record?.completedRuns) ? Math.max(0, record.completedRuns) : 0,
+			abandonedRuns: Number.isSafeInteger(record?.abandonedRuns) ? Math.max(0, record.abandonedRuns) : 0,
 		};
 	} catch {
 		return { attempts: 0, bestSeconds: null, completedRuns: 0, abandonedRuns: 0 };
