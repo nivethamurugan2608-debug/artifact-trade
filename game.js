@@ -786,6 +786,7 @@ function updateScene(deltaTime) {
 		else hitSolid = true;
 		if (canMoveTo(player.x, player.y + moveY)) player.y += moveY;
 		else hitSolid = true;
+		if (hitSolid && sceneInput.target) sceneInput.target = null;
 		if (sceneLevel.id === "old-quarter" && !state.tutorial.complete) {
 			const previousStep = state.tutorial.step;
 			const hadMoved = state.tutorial.moved;
