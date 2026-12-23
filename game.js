@@ -39,9 +39,14 @@ function loadPracticeState() {
 		freshState.recipeComplete = Boolean(saved.recipeComplete);
 		freshState.gameComplete = Boolean(saved.gameComplete);
 		freshState.exited = Boolean(saved.exited);
-		freshState.collectedPickupsByRegion = saved.collectedPickupsByRegion && typeof saved.collectedPickupsByRegion === "object"
+		const savedPickups = saved.collectedPickupsByRegion && typeof saved.collectedPickupsByRegion === "object"
 			? saved.collectedPickupsByRegion
 			: {};
+		freshState.collectedPickupsByRegion = Object.fromEntries(window.GAME_LEVELS
+			.filter((level) => Array.isArray(savedPickups[level.id]))
+			.map((level) => [level.id, savedPickups[level.id]
+				.filter((key) => typeof key === "string" && /^.+:\d+$/.test(key))
+				.filter((key) => Number(key.split(":").at(-1)) < level.pickups.length)]));
 		freshState.artifacts.forEach((artifact) => {
 			const savedArtifact = (Array.isArray(saved.artifacts) ? saved.artifacts : []).find((item) => item.id === artifact.id);
 			if (Number.isInteger(savedArtifact?.stock) && savedArtifact.stock >= 0) artifact.stock = savedArtifact.stock;
