@@ -22,7 +22,7 @@
 			<div class="topbar-actions">
 				<div class="satchel-wrap">
 					<button class="satchel-toggle" id="satchel-toggle" type="button" aria-expanded="false" aria-controls="satchel-panel">
-						<span aria-hidden="true">▤</span> Satchel <strong id="satchel-count">0</strong>
+						<span aria-hidden="true">▤</span> Satchel <strong id="satchel-count" aria-live="polite" aria-atomic="true">0</strong>
 					</button>
 					<aside class="satchel-panel" id="satchel-panel" aria-labelledby="satchel-title" hidden>
 						<h2 id="satchel-title">Your satchel</h2>
@@ -40,7 +40,7 @@
 			</div>
 			<div class="wallet" aria-label="Available coins">
 				<span class="wallet-label">YOUR PURSE</span>
-				<strong><span aria-hidden="true">◈</span> <span id="cash-value">120</span></strong>
+				<strong><span aria-hidden="true">◈</span> <span id="cash-value" aria-live="polite" aria-atomic="true">120</span></strong>
 				<span class="wallet-unit">COINS</span>
 			</div>
 		</section>
