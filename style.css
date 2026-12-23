@@ -235,6 +235,10 @@ h2 { margin: 0; font: 600 25px var(--serif); }
 	.table-head, .market-row { grid-template-columns: minmax(0, 1fr) 57px 88px; column-gap: 5px; }
 }
 
+@media (hover: none) and (pointer: coarse) {
+	.touch-controls { display: flex; }
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
 }
