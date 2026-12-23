@@ -519,7 +519,13 @@ window.addEventListener("keyup", (event) => {
 	sceneInput.keys.delete(event.key.toLowerCase());
 });
 
-sceneCanvas.addEventListener("blur", () => sceneInput.keys.clear());
+function clearMovementInput() {
+	sceneInput.keys.clear();
+	sceneInput.target = null;
+	touchControls.querySelectorAll(".is-pressed").forEach((button) => button.classList.remove("is-pressed"));
+}
+
+sceneCanvas.addEventListener("blur", clearMovementInput);
 
 touchControls.addEventListener("pointerdown", (event) => {
 	const button = event.target.closest("button");
@@ -546,7 +552,10 @@ function releaseTouchControl(event) {
 touchControls.addEventListener("pointerup", releaseTouchControl);
 touchControls.addEventListener("pointercancel", releaseTouchControl);
 touchControls.addEventListener("lostpointercapture", releaseTouchControl);
-window.addEventListener("blur", () => sceneInput.keys.clear());
+window.addEventListener("blur", clearMovementInput);
+document.addEventListener("visibilitychange", () => {
+	if (document.hidden) clearMovementInput();
+});
 
 // Collision
 function circleHitsRectangle(x, y, radius, rectangle) {
