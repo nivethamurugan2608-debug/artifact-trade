@@ -473,6 +473,13 @@ marketList.addEventListener("click", (event) => {
 tradeRecipeButton.addEventListener("click", completeRecipe);
 advanceRegionButton.addEventListener("click", advanceRegion);
 satchelToggle.addEventListener("click", toggleSatchel);
+document.addEventListener("keydown", (event) => {
+	if (event.key === "Escape" && !satchelPanel.hidden) {
+		satchelPanel.hidden = true;
+		satchelToggle.setAttribute("aria-expanded", "false");
+		satchelToggle.focus();
+	}
+});
 
 document.querySelector("#next-day").addEventListener("click", () => {
 	if (state.gameComplete || isChallengeLocked() || activeMode === "challenge") return;
