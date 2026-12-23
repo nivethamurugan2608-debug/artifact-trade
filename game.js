@@ -45,8 +45,7 @@ function loadPracticeState() {
 		freshState.collectedPickupsByRegion = Object.fromEntries(window.GAME_LEVELS
 			.filter((level) => Array.isArray(savedPickups[level.id]))
 			.map((level) => [level.id, savedPickups[level.id]
-				.filter((key) => typeof key === "string" && /^.+:\d+$/.test(key))
-				.filter((key) => Number(key.split(":").at(-1)) < level.pickups.length)]));
+				.filter((key) => typeof key === "string" && level.pickups.some((_, index) => key === `${level.id}:${index}`))]));
 		freshState.artifacts.forEach((artifact) => {
 			const savedArtifact = (Array.isArray(saved.artifacts) ? saved.artifacts : []).find((item) => item.id === artifact.id);
 			if (Number.isInteger(savedArtifact?.stock) && savedArtifact.stock >= 0) artifact.stock = savedArtifact.stock;
