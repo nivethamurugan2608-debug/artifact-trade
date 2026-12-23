@@ -435,7 +435,7 @@ function renderMarketUI() {
 			<div class="price-cell" role="cell"><strong>${artifact.price}</strong><span> ◈</span></div>
 			<div class="stock-cell" role="cell">${artifact.stock} <span>held</span></div>
 			<div class="trade-cell" role="cell">
-				<button class="trade-button buy-button" type="button" data-action="buy" data-id="${artifact.id}" ${state.cash < artifact.price ? "disabled" : ""} aria-label="Buy ${artifact.name} for ${artifact.price} coins">Buy</button>
+				<button class="trade-button buy-button" type="button" data-action="buy" data-id="${artifact.id}" ${state.cash < artifact.price ? "disabled" : ""} aria-label="Buy ${artifact.name} for ${artifact.price} coins${state.cash < artifact.price ? ", not enough coins" : ""}" title="${state.cash < artifact.price ? "Not enough coins" : ""}">Buy</button>
 				<button class="trade-button sell-button" type="button" data-action="sell" data-id="${artifact.id}" ${artifact.stock === 0 ? "disabled" : ""} aria-label="Sell ${artifact.name} for ${artifact.price} coins">Sell</button>
 			</div>
 		</article>
