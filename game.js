@@ -147,6 +147,7 @@ const player = {
 let nearbyTrader = null;
 let frameTime = 0;
 let sceneClock = 0;
+const reducedMotionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
 
 function saveChallengeRecord() {
 	try {
@@ -762,7 +763,7 @@ function loadRegion(index, message, preserveRecipe = false) {
 
 // Scene update
 function updateScene(deltaTime) {
-	sceneClock += deltaTime;
+	if (!reducedMotionPreference.matches) sceneClock += deltaTime;
 	if (isChallengeLocked()) {
 		player.moving = false;
 		updateNearbyTrader();

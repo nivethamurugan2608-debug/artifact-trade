@@ -234,3 +234,7 @@ h2 { margin: 0; font: 600 25px var(--serif); }
 	.wallet-label { font-size: 8px; }
 	.table-head, .market-row { grid-template-columns: minmax(0, 1fr) 57px 88px; column-gap: 5px; }
 }
+
+@media (prefers-reduced-motion: reduce) {
+	*, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+}
